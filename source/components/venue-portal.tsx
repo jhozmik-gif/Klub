@@ -57,7 +57,7 @@ export function VenuePortal({portal}:{portal:BetaPortal}){
   </div>
   <div className="venue-grid motion-venue-grid">{venues.map((venue,index)=><VenueCard key={venue.slug} venue={venue} portal={portal} index={index}/>)}</div>
   {!venues.length&&<p className="venue-empty" role="status">Žádný podnik neodpovídá vyhledávání.</p>}
-  <p className="venue-note">Menu, ceny a platby v NOQUEUE Beta jsou testovací.</p>
+  <p className="venue-note">Menu, ceny a platby v NOQUEUE Beta jsou testovací. <a className="venue-photo-credit" href="/podminky#fotografie-provozoven">Zdroje fotografií</a></p>
  </main>
 }
 

@@ -284,18 +284,15 @@ label { display:grid; gap:7px; color:var(--muted); font-size:.875rem; font-weigh
 .menuBanner { position:relative; isolation:isolate; padding:clamp(22px,4vw,55px); overflow:hidden; background:#100e16; color:#f9f7fa; border:1px solid #34283d; }
 .menuBanner:before { content:""; position:absolute; inset:0; z-index:-2; background:var(--venue-photo,url('/noqueue-bar.webp')) var(--venue-position,center 53%)/cover; }
 .menuBanner:after { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(90deg,#09090bef,#0d0a11b0 55%,#09090b29); }
+.menuBanner.epic::after,.menuBanner.duplex::after { background:linear-gradient(90deg,#09090bf5,#0d0a11b8 65%,#09090bad); }
 .menuBanner h1 { max-width:680px; }
 .menu-identity { display:flex; flex-wrap:wrap; align-items:center; gap:15px; }
 .menu-identity .venue-mark { min-height:58px; }
-.menu-identity .venue-mark.epic img { width:54px; }
-.menu-identity .venue-mark.duplex img { width:102px; }
 .menu-address { display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:11px; font-size:.875rem; color:#f1e7f7; }
 .menu-address span { display:inline-flex; align-items:center; gap:6px; }
 .menu-address a { color:#e0cfff; text-decoration:underline; text-underline-offset:3px; }
 .venue-kicker { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:8px; }
 .venue-kicker .kicker { margin:0; }
-.venue-kicker .venue-mark.epic img { width:31px; }
-.venue-kicker .venue-mark.duplex img { width:76px; }
 .menuBanner p { margin:9px 0 15px; color:#ded3e4; }
 .menuBanner .kicker { color:#e6dcef; }
 .menuBanner .button { background:#130f19b0; color:#faf6fc; border-color:#5b4b68; }
@@ -490,15 +487,19 @@ label { display:grid; gap:7px; color:var(--muted); font-size:.875rem; font-weigh
 .venue-card-image::before { background:var(--venue-photo) var(--venue-position,center)/cover; transition:transform .65s cubic-bezier(.22,1,.36,1); }
 .venue-card-image::after { background:linear-gradient(155deg,#09090ba8 0%,transparent 55%,#09090b42 100%); }
 .venue-card:hover .venue-card-image::before { transform:scale(1.055); }
+.venue-cover.epic { --venue-photo:url('/venues/epic-revolucni.webp'); --venue-position:50% 71%; }
+.venue-cover.duplex { --venue-photo:url('/venues/duplex-vaclavske.webp'); --venue-position:52% 28%; }
 .venue-cover.eclipse { --venue-photo:url('/noqueue-bar.webp'); --venue-position:92% 38%; }
 .venue-cover.eclipse::before { filter:hue-rotate(26deg); }
 .venue-cover.festival { --venue-photo:url('/cocktails.webp'); --venue-position:24% 50%; }
 .venue-card-image .venue-category { display:inline-flex; align-items:center; gap:6px; padding:4px 9px; border:1px solid #ffffff3d; border-radius:99px; background:#09090bd9; color:#f5f4f2; font-size:.875rem; }
 .venue-card-image .venue-mark { position:absolute; inset:auto 12px 12px auto; }
 .venue-mark { display:inline-flex; flex:none; align-items:center; justify-content:center; gap:7px; padding:7px 9px; border:1px solid #ffffff36; border-radius:6px; background:#0b0a10eb; color:#f5f4f2; }
-.venue-mark img { display:block; height:auto; }
-.venue-mark.epic img { width:44px; }
-.venue-mark.duplex img { width:86px; }
+.venue-wordmark { color:#f8f6fa; font:750 1.05rem/1 var(--display); white-space:nowrap; }
+.venue-mark.epic .venue-wordmark { letter-spacing:.13em; border-bottom:2px solid #c5a5ff; padding:0 0 2px .13em; }
+.venue-mark.duplex .venue-wordmark { letter-spacing:-.05em; }
+.venue-mark.duplex .venue-wordmark b { color:#c5a5ff; }
+.venue-photo-credit { color:var(--accent); text-decoration:underline; text-underline-offset:3px; }
 .venue-mark.eclipse,.venue-mark.festival { font:700 .88rem/1 var(--display); }
 .venue-mark.eclipse svg { color:#c0a0ff; }
 .venue-mark.festival .brandIcon { color:#c0a0ff; }
@@ -530,8 +531,6 @@ label { display:grid; gap:7px; color:var(--muted); font-size:.875rem; font-weigh
  .venue-grid { gap:9px; }
  .venue-card-image { min-height:100px; padding:8px; }
  .venue-card-image .venue-mark { inset:auto 7px 7px auto; padding:5px 6px; }
- .venue-card-image .venue-mark.epic img { width:35px; }
- .venue-card-image .venue-mark.duplex img { width:71px; }
  .menu-identity { gap:9px; }
  .venue-card-body { gap:7px; padding:12px; }
  .venue-card-body h2 { font-size:1.35rem; }
@@ -667,7 +666,6 @@ label { display:grid; gap:7px; color:var(--muted); font-size:.875rem; font-weigh
 .mobile-order-heading p,.mobile-order-meta { font-size:.82rem; }
 .mobile-order-heading>strong { color:var(--accent); white-space:nowrap; }
 .mobile-order-heading .venue-mark { padding:5px; }
-.mobile-order-heading .venue-mark img { max-width:48px; }
 .mobile-order-heading .venue-mark.eclipse>span,.mobile-order-heading .venue-mark.festival>span:last-child { display:none; }
 .mobile-order-meta { display:flex; flex-wrap:wrap; align-items:center; gap:8px; color:var(--muted); }
 .mobile-order-meta>span:last-child { display:flex; align-items:center; gap:5px; }
@@ -1204,7 +1202,9 @@ label { display:grid; gap:7px; color:var(--muted); font-size:.875rem; font-weigh
  .pilot-shift-result summary svg,.pilot-product-details summary svg { transition:none; }
 }
 
-.venue-mark.epic,.venue-mark.duplex { background:var(--panel); color:var(--accent); font:700 .82rem var(--display); }
+.pilot-header-venue .venue-mark.epic,.pilot-app .menuBanner .venue-mark.epic { padding:2px; }
+.pilot-header-venue .venue-mark.epic .venue-wordmark { font-size:.55rem; }
+.pilot-app .menuBanner .venue-mark.epic .venue-wordmark { font-size:.75rem; }
 
 .nq-skip-link { position:fixed; z-index:100; top:10px; left:12px; padding:9px 13px; border-radius:8px; background:var(--panel); color:var(--text); transform:translateY(-180%); }
 .nq-skip-link:focus { transform:none; }
