@@ -1,9 +1,11 @@
 import {useState} from 'react'
 import {ChevronDown,ReceiptText,Search} from 'lucide-react'
 import {czk,isActive,orderStatusLabel,type Order} from '../lib/domain'
+import {isPastOrderEstimate,type OrderEta} from '../lib/bar-queue'
 import {OrderSignal} from './visual-motion'
 
-type PilotOrder=Omit<Order,'session'>&{preparedBy?:string}
+type PilotOrder=Omit<Order,'session'>&{preparedBy?:string;estimate?:OrderEta}
+export type PilotOrderFilter='all'|'active'|'late'
 const date=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',dateStyle:'short',timeStyle:'short'})
 const time=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',timeStyle:'medium'})
 
@@ -28,16 +30,17 @@ export function PilotOrderRow({order,bar,compact=false}:{order:PilotOrder;bar?:s
  </details>
 }
 
-export function PilotOrders({orders,barNames,initialFilter='all'}:{orders:PilotOrder[];barNames:Record<string,string>;initialFilter?:'all'|'active'}){
- const [filter,setFilter]=useState<'all'|'active'|'completed'>(initialFilter),[search,setSearch]=useState(''),[limit,setLimit]=useState(25),[withTests,setWithTests]=useState(false)
+export function PilotOrders({orders,barNames,initialFilter='all',serverTime=Date.now()}:{orders:PilotOrder[];barNames:Record<string,string>;initialFilter?:PilotOrderFilter;serverTime?:number}){
+ const [filter,setFilter]=useState<PilotOrderFilter|'completed'>(initialFilter),[search,setSearch]=useState(''),[limit,setLimit]=useState(25),[withTests,setWithTests]=useState(false)
  const query=search.trim().replace(/^#/,'').toLowerCase()
  const visible=orders.filter(order=>{
-  const matches=filter==='all'||(filter==='completed'?order.status==='completed':isActive({...order,session:''}))
+  const matches=filter==='all'||(filter==='completed'&&order.status==='completed')
+   ||(filter==='late'&&isPastOrderEstimate(order,serverTime))||(filter==='active'&&isActive({...order,session:''}))
   return matches&&(withTests||!order.testRun)&&(!query||[order.code,barNames[order.barId],...order.items.map(item=>item.drink.name)].some(value=>value?.toLowerCase().includes(query)))
  }).sort((a,b)=>b.created-a.created)
  return <section className="pilot-order-section" aria-label="Objednávky podniku">
   <div className="pilot-order-tools"><label className="search"><Search size={17}/><input aria-label="Vyhledat objednávku" placeholder="Kód, nápoj nebo bar" value={search} onChange={event=>{setSearch(event.target.value);setLimit(25)}}/></label>
-   <div className="pilot-segment" aria-label="Stav objednávky">{([['all','Vše'],['active','Aktivní'],['completed','Vydané']] as const).map(([id,label])=><button type="button" aria-pressed={filter===id} key={id} onClick={()=>{setFilter(id);setLimit(25)}}>{label}</button>)}</div>
+   <div className="pilot-segment" aria-label="Stav objednávky">{([['all','Vše'],['active','Aktivní'],['late','Po termínu'],['completed','Vydané']] as const).map(([id,label])=><button type="button" aria-pressed={filter===id} key={id} onClick={()=>{setFilter(id);setLimit(25)}}>{label}</button>)}</div>
   </div>
   {orders.some(order=>order.testRun)&&<label className="row pilot-order-test-filter"><input type="checkbox" checked={withTests} onChange={event=>{setWithTests(event.target.checked);setLimit(25)}}/> Zobrazit i testovací objednávky</label>}
   {visible.length?<div className="pilot-order-stack">{visible.slice(0,limit).map(order=><PilotOrderRow key={order.id} order={order} bar={barNames[order.barId]}/>)}</div>:<div className="pilot-empty"><ReceiptText size={23}/><p>{query?'Žádná odpovídající objednávka.':'Zatím žádné objednávky.'}</p></div>}

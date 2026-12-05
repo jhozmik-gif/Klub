@@ -127,11 +127,13 @@ async function viewState(state:DemoState,who:Identity,view:string){
   const orders=await Promise.all(state.orders.filter(o=>o.session===who.actor||isActive(o)||(o.readyAt??0)>recent).map(async order=>{
    if(order.session===who.actor)return {...safeOrder(order,true),estimate:estimates.get(order.id),pickup:isActive(order)?await legacyCode(who.workspace,order):undefined}
    return {
-    id:order.id,barId:order.barId,status:order.status,created:order.created,readyAt:order.readyAt,mine:false,
+    id:order.id,barId:order.barId,status:order.status,created:order.created,paidAt:order.paidAt,readyAt:order.readyAt,mine:false,
     items:order.items.map(({drink,quantity,done})=>({drink:{seconds:drink.seconds},quantity,done}))
    }
   }))
-  return {...stateForMenu(state),orders,barLoads,venueName:name,betaRole:who.role}
+  const recommendation=state.settings.active?routeBar(state.bars,state.orders,[]):undefined
+  const recommendedBar=recommendation&&{id:recommendation.bar.id,wait:recommendation.wait}
+  return {...stateForMenu(state),orders,barLoads,recommendedBar,serverTime,venueName:name,betaRole:who.role}
  }
  if(view==='bartender'){
   const orders=await Promise.all(state.orders.filter(isActive).reverse().map(async order=>{
@@ -150,7 +152,7 @@ async function viewState(state:DemoState,who:Identity,view:string){
  }
  const {groups,requests,pilotShift,...publicState}=state
  const shift=pilotShift&&{id:pilotShift.id,startedAt:pilotShift.startedAt,endsAt:pilotShift.endsAt,status:pilotShift.status,blocked:pilotShift.blocked}
- return {...publicState,pilotShift:shift,barLoads,venueName:name,betaRole:who.role,orders:state.orders.map(order=>safeOrder(order,order.session===who.actor))}
+ return {...publicState,pilotShift:shift,barLoads,serverTime,venueName:name,betaRole:who.role,orders:state.orders.map(order=>({...safeOrder(order,order.session===who.actor),estimate:estimates.get(order.id)}))}
 }
 function stateForMenu(state:DemoState){
  const {menu,bars,promos,settings,branding}=state

@@ -1,6 +1,7 @@
 import {compareBarQueue,isBarOpen,isPreparingOrder,orderPaidAt,ordersInLastHour,waitTime,type Bar,type Order} from './domain'
 
 export type OrderEta={estimatedReadyAt:number;calculatedAt:number}
+export const isPastOrderEstimate=(order:{status:Order['status'];estimate?:OrderEta},now:number)=>isPreparingOrder(order)&&!!order.estimate&&order.estimate.estimatedReadyAt<=now
 export type BarLoad={barId:string;queued:number;waitSeconds:number;load:number;status:'open'|'full'|'closed'}
 export type BarAssignment={name:string;mine:boolean;canRelease:boolean}
 export type DeliveredTicket={id:string;code:string;barId:string;completedAt:number;servedBy?:string;items:{drinkId:string;name:string;quantity:number}[]}

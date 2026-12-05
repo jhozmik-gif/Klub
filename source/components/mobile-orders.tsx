@@ -1,12 +1,12 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {Clock3,ReceiptText,Sparkles,Star,X} from 'lucide-react'
 import {motion,useReducedMotion} from 'framer-motion'
-import {czk,orderStatusLabel} from '../lib/domain'
+import {czk} from '../lib/domain'
 import {loyaltyLevel,type CustomerActivity,type MobileOrder} from '../lib/mobile-profile'
 import {betaApi,betaVenuePaths,defaultBetaVenue,epicPilotVenue,findBetaVenue,inPilot} from '../lib/venues'
 import {VenueMark} from './venue-identity'
-import {MaskedTitle,OrderSignal,revealEase} from './visual-motion'
-import {OrderCountdown} from './bar-wait'
+import {MaskedTitle,revealEase} from './visual-motion'
+import {OrderProgress} from './order-progress'
 
 const activeStatuses=new Set(['pending_payment','paid','accepted','preparing','ready'])
 const orderDate=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',dateStyle:'medium',timeStyle:'short'})
@@ -29,7 +29,19 @@ function useActivity(poll=false){
   }
   void load()
   const timer=poll?setInterval(load,5000):undefined
-  return ()=>{controller.abort();clearInterval(timer)}
+  const offline=()=>setError('Připojení vypadlo. Zobrazen je poslední známý stav.')
+  if(poll){
+   window.addEventListener('online',load)
+   window.addEventListener('offline',offline)
+   document.addEventListener('visibilitychange',load)
+  }
+  return ()=>{
+   controller.abort()
+   clearInterval(timer)
+   window.removeEventListener('online',load)
+   window.removeEventListener('offline',offline)
+   document.removeEventListener('visibilitychange',load)
+  }
  },[poll,revision])
  return {activity,error,refresh:()=>setRevision(value=>value+1)}
 }
@@ -110,9 +122,9 @@ export function CustomerOrders(){
   {activity&&!orders.length&&<div className="mobile-empty"><ReceiptText size={28}/><h2>{filter==='active'?'Žádná aktivní objednávka':filter==='completed'?'Zatím žádná vydaná objednávka':'Zatím žádná objednávka'}</h2><a className="button secondary" href={inPilot()?betaVenuePaths(epicPilotVenue).customer:'/zakaznici'}>{inPilot()?'Otevřít menu':'Vybrat podnik'}</a></div>}
   {orders.map(order=>{
    const venue=findBetaVenue(order.venue),active=activeStatuses.has(order.status)
-   return <article className="mobile-order-card" key={order.id}><div className="mobile-order-heading">{venue&&<VenueMark venue={venue}/>}<div><h2>{order.venueName}</h2><p>#{order.code} · {order.barName}</p></div><strong>{czk(order.total)}</strong></div>
-    <div className="mobile-order-meta"><OrderSignal status={order.status}>{orderStatusLabel(order)}</OrderSignal><span><Clock3 size={14}/> {orderDate.format(order.created)}</span></div>
-    <OrderCountdown compact status={order.status} estimate={order.estimate}/>
+   return <article className="mobile-order-card" key={order.id}><div className="mobile-order-heading">{venue&&<VenueMark venue={venue}/>}<div><h2>{order.venueName}</h2></div><strong>{order.noPayment?'Bez platby':czk(order.total)}</strong></div>
+    <OrderProgress order={order} bar={order.barName} connected={!error}/>
+    <div className="mobile-order-meta"><span><Clock3 size={14} aria-hidden="true"/> {orderDate.format(order.created)}</span></div>
     <ul>{order.items.map((item,index)=><li key={index}>{item}</li>)}</ul>
     {active&&order.current&&<a className="button primary compact" href={betaVenuePaths(order.venue).customer+'?order='+encodeURIComponent(order.id)}>Sledovat objednávku</a>}
     {order.status==='completed'&&!order.review&&<button className="button secondary compact" onClick={()=>{setNotice('');setReview(order)}}><Star size={16}/> Ohodnotit</button>}

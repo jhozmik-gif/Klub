@@ -84,7 +84,7 @@ async function run(){
  const elapsed=()=>Math.round((performance.now()-start)/100)/10
  const at=seconds=>delay(Math.max(0,seconds*scale*1000-(performance.now()-start)))
  let lastUpdate=0,active=0,peakActive=0,peakQueue=0,peakWaitSeconds=0,peakLoad=0,firstError
- const checks={etaMatches:0,wrongCodeRejected:0,missingAgeRejected:0,parallelPickupRejected:0,handoffs:0,claimConflictRejected:0,idempotentCheckout:0}
+ const checks={etaMatches:0,ownerEtaMatches:0,resumeChecks:0,wrongCodeRejected:0,missingAgeRejected:0,parallelPickupRejected:0,handoffs:0,claimConflictRejected:0,idempotentCheckout:0}
  const queueTails=[Promise.resolve(),Promise.resolve()],tickets=[]
  const issuedBy=new Map(bartenders.map(({name})=>[name,0]))
  console.log(JSON.stringify({event:'start',target:hosted?'ChatGPT Sites Beta':'local beta',durationSeconds:duration,startedAt:startedAt.toISOString(),bars:bars.map(bar=>bar.name),bartenders:bartenders.map(actor=>actor.name),orders:timings.length}))
@@ -115,6 +115,12 @@ async function run(){
    assert.equal(typeof inPrep.estimate?.estimatedReadyAt,'number')
    assert.equal(forGuest.estimate?.estimatedReadyAt,inPrep.estimate.estimatedReadyAt)
    checks.etaMatches++
+   if(index===0){
+    const forOwner=ownOrder(await owner.state('dashboard'),id)
+    assert.equal(forOwner.estimate?.estimatedReadyAt,inPrep.estimate.estimatedReadyAt)
+    assert.equal(forOwner.pickup,undefined)
+    checks.ownerEtaMatches++
+   }
    await delay((15+index*7%16)*1000*scale)
    await transition(staff.client,'preparing')
   }finally{active--}
@@ -122,6 +128,11 @@ async function run(){
   assert.equal(ready.status,'ready')
   assert.match(ready.pickup,/^[0-9A-F]{10}$/)
   if(index===0){
+   assert.match(await guest.page('/zakaznici/menu/'+venue+'?order='+encodeURIComponent(id)),/\/beta\.js\?v=/)
+   const resumed=ownOrder(await guest.state('menu'),id)
+   assert.equal(resumed.status,'ready')
+   assert.equal(resumed.pickup,ready.pickup)
+   checks.resumeChecks++
    await staff.client.post('transition',{id,expected:'ready',code:'WRONG',age:true},409)
    checks.wrongCodeRejected++
    const publicTicket=ownOrder(await observer.state('pickup'),id)
@@ -164,7 +175,7 @@ async function run(){
   peakQueue=Math.max(peakQueue,menuState.barLoads.reduce((count,row)=>count+row.queued,0))
   peakWaitSeconds=Math.max(peakWaitSeconds,...menuState.barLoads.map(row=>row.waitSeconds))
   peakLoad=Math.max(peakLoad,...menuState.barLoads.map(row=>row.load))
-  const ticket={id,guest,index,ageRequired:primary.alcohol,count:items.reduce((sum,item)=>sum+item.quantity,0)}
+  const ticket={id,guest,index,firstEstimate:placed.estimate.estimatedReadyAt,ageRequired:primary.alcohol,count:items.reduce((sum,item)=>sum+item.quantity,0)}
   tickets.push(ticket)
   const otherLane=index===timings.length-1?queueTails[1-lane]:Promise.resolve()
   queueTails[lane]=Promise.all([queueTails[lane],otherLane]).then(()=>finish(ticket,bartenders[lane],bartenders[1-lane])).catch(error=>{firstError??=error})
@@ -202,6 +213,8 @@ async function run(){
  assert.equal(peakActive,2)
  const secondsToReady=dashboard.orders.map(order=>(order.readyAt-order.created)/1000).sort((a,b)=>a-b)
  const secondsToPickup=dashboard.orders.map(order=>(order.completedAt-order.created)/1000).sort((a,b)=>a-b)
+ const readyTimes=new Map(dashboard.orders.map(order=>[order.id,order.readyAt]))
+ const etaErrorSeconds=tickets.map(ticket=>(readyTimes.get(ticket.id)-ticket.firstEstimate)/1000).sort((a,b)=>a-b)
  const stats=values=>{
   const left=Math.floor((values.length-1)/2),right=Math.floor(values.length/2)
   return {min:+values[0].toFixed(1),median:+((values[left]+values[right])/2).toFixed(1),max:+values.at(-1).toFixed(1)}
@@ -209,7 +222,7 @@ async function run(){
  const chronological=dashboard.orders.toReversed()
  const firstOrder=chronological[0].created
  const relative=value=>+((value-firstOrder)/1000).toFixed(2)
- const result={event:'passed',target:hosted?'ChatGPT Sites Beta':'local beta',venue:dashboard.venueName,startedAt:startedAt.toISOString(),durationSeconds:measuredSeconds,orders:dashboard.orders.length,drinks:tickets.reduce((sum,ticket)=>sum+ticket.count,0),guests:guests.length,issuedBy:Object.fromEntries(issuedBy),distinctReadyTimes:timings.length,distinctPickupTimes:timings.length,peakActive,peakQueue,peakWaitSeconds,peakLoad,secondsToReady:stats(secondsToReady),secondsToPickup:stats(secondsToPickup),paymentAttempts:0,betaRevenueCzk:0,requests,checks,readyAndPickupSeconds:chronological.map((order,index)=>({number:index+1,bar:bars.find(bar=>bar.id===order.barId).name,received:relative(order.created),ready:relative(order.readyAt),issued:relative(order.completedAt)}))}
+ const result={event:'passed',target:hosted?'ChatGPT Sites Beta':'local beta',venue:dashboard.venueName,startedAt:startedAt.toISOString(),durationSeconds:measuredSeconds,orders:dashboard.orders.length,drinks:tickets.reduce((sum,ticket)=>sum+ticket.count,0),guests:guests.length,issuedBy:Object.fromEntries(issuedBy),distinctReadyTimes:timings.length,distinctPickupTimes:timings.length,peakActive,peakQueue,peakWaitSeconds,peakLoad,secondsToReady:stats(secondsToReady),secondsToPickup:stats(secondsToPickup),etaErrorSeconds:stats(etaErrorSeconds),paymentAttempts:0,betaRevenueCzk:0,requests,checks,readyAndPickupSeconds:chronological.map((order,index)=>({number:index+1,bar:bars.find(bar=>bar.id===order.barId).name,received:relative(order.created),ready:relative(order.readyAt),issued:relative(order.completedAt)}))}
  if(options.report)await writeFile(options.report,JSON.stringify(result,null,2)+'\n')
  console.log(JSON.stringify({...result,readyAndPickupSeconds:undefined}))
 }

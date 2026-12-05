@@ -77,8 +77,9 @@ export function PilotShiftPanel({run,orders,barNames,busy,onStart}:{run?:PilotSh
  const restart=<button className="button secondary compact" disabled={busy} onClick={onStart}><Play size={15}/> Spustit 10minutový test</button>
  if(!active)return <section className="pilot-shift pilot-shift-idle" aria-label="Živý test směny">
   {run?<details className="pilot-shift-result">
-   <summary><strong>Test směny</strong><span>{issued} / {pilotShiftTotal} vydáno</span><ChevronDown size={16}/></summary>
+   <summary><strong>Test směny</strong><span>Výsledky</span><ChevronDown size={16}/></summary>
    <div className="pilot-shift-result-body">
+    <p>{issued} z {pilotShiftTotal} objednávek vydáno</p>
     <p>{people.map(person=>`${person.name} ${person.issued}`).join(' · ')}</p>
     {run.blocked>0&&<p role="status">Nedokončené objednávky {run.blocked}.</p>}
     {restart}

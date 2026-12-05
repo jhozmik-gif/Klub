@@ -55,6 +55,14 @@ Sestavení vytvoří Worker `dist/server/index.js`, který obsluhuje stránky, k
 5. Každý barman používá vlastní profil. Při prvním převzetí se objednávka přiřadí jedné osobě. Druhá vidí přiřazení a může objednávku převzít po uvolnění. Obsluha potvrdí připravení a k výdeji zadá soukromý kód zákazníka. U alkoholu potvrdí kontrolu věku 18+. Opakovaný nebo souběžný výdej stejné objednávky API odmítne.
 6. Host sleduje stav a odpočet. Firma vidí výsledný stav ve své tabulce. Ve frontě baru se hotová objednávka přesune mezi **Vydané** s časem a jménem obsluhy. Za výdej získá host 100 bodů a dalších 25 za jedno hodnocení.
 
+### Zkouška na telefonech v EPIC Prague
+
+1. Majitel otevře přehled a přes **QR kódy** připraví vstup do zákaznického menu. Pro sdílenou betu dá obsluze pozvánku do stejné směny. V neveřejném pilotu použije každý člen obsluhy schválený e-mail.
+2. Několik hostů poprvé naskenuje QR kód a odešle různé objednávky bez platby. Zaznamenejte čas od skenu do odeslání, bar a počáteční odhad. Host má stav a bar v připnutém panelu. Soukromý kód je v detailu a po připravení přímo v panelu.
+3. Dva barmani otevřou **Frontu**, porovnají **Moje rozpracované** a **Další na řadě** a jednou předají rozpracovanou objednávku přes **Předání kolegovi**. Ověřte, že převzetí, dokončení a výdej jsou vidět u správné objednávky. Při výdeji zadejte kód hosta.
+4. Během čekání jeden host vypne Wi‑Fi i mobilní data. Další zamkne telefon. Po návratu připojení nebo do aplikace zkontrolujte aktuální stav a stejný výdejní kód. Při výpadku otevřená aplikace ukazuje poslední známý stav a odpočet se pozastaví.
+5. Zapište rozdíl mezi prvním odhadem a časem připravení. V přehledu majitele porovnejte počet otevřených objednávek, objednávky po termínu, medián od přijetí do připravení a vytížení obou barů.
+
 ### Testovací profily
 
 Ukázkové přihlášení v betě nabízí Apple/iCloud, Google/Gmail, e-mail a telefon. E-mail a telefon používají kód `246810`. Formuláře neposílají kontaktní údaje ani zprávy. Oprávnění ve sdílené směně určuje pozvánka. Výběr jména v profilu slouží k zobrazení a dohledání práce obsluhy.

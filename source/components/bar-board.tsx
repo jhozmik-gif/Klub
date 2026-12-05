@@ -1,9 +1,9 @@
 import {useState} from 'react'
 import {LayoutGroup,motion,useReducedMotion} from 'framer-motion'
-import {Check,ClipboardList,UserRound} from 'lucide-react'
-import {orderPaidAt,orderStatusLabel,type Bar,type Order,type Stage} from '../lib/domain'
+import {Check,ChevronDown,ClipboardList,UserRound} from 'lucide-react'
+import {orderPaidAt,type Bar,type Order,type Stage} from '../lib/domain'
 import {barQueueSection,barQueueSections,type BarAssignment,type DeliveredTicket,type OrderEta} from '../lib/bar-queue'
-import {OrderCountdown} from './bar-wait'
+import {OrderProgress} from './order-progress'
 import {OrderSignal,revealEase} from './visual-motion'
 
 type Ticket=Pick<Order,'id'|'status'|'code'|'barId'|'vip'|'note'|'items'|'readyAt'|'paidAt'|'created'|'noPayment'>&{estimate?:OrderEta;assignment?:BarAssignment}
@@ -12,15 +12,29 @@ const sortLabels={prep:'Nejbližší termín nahoře',new:'VIP a pořadí příc
 const paidTime=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',hour:'2-digit',minute:'2-digit'})
 const servedTime=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',dateStyle:'short',timeStyle:'medium'})
 const historyPageSize=20
+type QueueFilter='all'|'mine'|'next'|'delivered'|(typeof barQueueSections)[number]['id']
 
-export function BarBoard<T extends Ticket>({orders,delivered,bars,busy,serverTime,onAdvance,onClaim,onRelease,compact=false}:{orders:T[];delivered:DeliveredTicket[];bars:Bar[];busy:boolean;serverTime?:number;onAdvance:(order:T)=>void;onClaim?:(order:T)=>void;onRelease?:(order:T)=>void;compact?:boolean}){
+export function BarBoard<T extends Ticket>({orders,delivered,bars,busy,serverTime,onAdvance,onClaim,onRelease,connected=true,compact=false}:{orders:T[];delivered:DeliveredTicket[];bars:Bar[];busy:boolean;serverTime?:number;onAdvance:(order:T)=>void;onClaim?:(order:T)=>void;onRelease?:(order:T)=>void;connected?:boolean;compact?:boolean}){
  const reduced=useReducedMotion()
- const [filter,setFilter]=useState<'all'|'delivered'|(typeof barQueueSections)[number]['id']>('all')
+ const [filter,setFilter]=useState<QueueFilter>('all')
  const [historyLimit,setHistoryLimit]=useState(historyPageSize)
- const sections=barQueueSections.map(section=>({...section,orders:orders.filter(order=>barQueueSection(order.status)===section.id)}))
+ const sections=barQueueSections.map(section=>{
+  const tickets=orders.filter(order=>barQueueSection(order.status)===section.id)
+  if(section.id==='prep')tickets.sort((a,b)=>Number(!!b.assignment?.mine)-Number(!!a.assignment?.mine))
+  return {...section,orders:tickets}
+ })
+ const prep=sections[0].orders,newOrders=sections[1].orders
+ const mine=prep.filter(order=>order.assignment?.mine)
+ const next=prep.find(order=>!order.assignment)??newOrders[0]
  const filters=[{id:'all',label:'Vše',count:orders.length},...sections.map(section=>({id:section.id,label:section.label,count:section.orders.length})),{id:'delivered',label:'Vydané',count:delivered.length}] as const
- const shown=filter==='all'?sections.filter(section=>!compact||section.orders.length):sections.filter(section=>section.id===filter)
+ const shown=filter==='mine'?[{...sections[0],label:'Moje rozpracované',orders:mine}]
+  :filter==='next'&&next?sections.filter(section=>section.id===barQueueSection(next.status)).map(section=>({...section,label:'Další na řadě',orders:[next]}))
+  :filter==='all'?sections.filter(section=>!compact||section.orders.length):sections.filter(section=>section.id===filter)
  return <section className="bar-board" aria-label="Fronta objednávek">
+  {onClaim&&<div className="bar-priorities" aria-label="Rychlý výběr objednávek" role="group">
+   <button type="button" aria-pressed={filter==='mine'} onClick={()=>setFilter(filter==='mine'?'all':'mine')}><span>Moje rozpracované</span><strong>{mine.length}</strong></button>
+   <button type="button" aria-pressed={filter==='next'} onClick={()=>setFilter(filter==='next'?'all':'next')}><span>Další na řadě</span><strong>{next?'#'+next.code:'Volno'}</strong></button>
+  </div>}
   <div className="bar-board-filters" role="group" aria-label="Zobrazit objednávky">{filters.map(({id,label,count})=><button type="button" aria-pressed={filter===id} key={id} onClick={()=>setFilter(id)}>
    <span>{label}</span><strong className="motion-value" key={count}>{count}</strong>
   </button>)}</div>
@@ -36,9 +50,9 @@ export function BarBoard<T extends Ticket>({orders,delivered,bars,busy,serverTim
   </section>}
   {filter!=='delivered'&&
   <LayoutGroup id="bar-queue">
-   {!shown.length&&<div className="pilot-empty"><ClipboardList size={23}/><p>Fronta je prázdná.</p></div>}
+   {!shown.length&&<div className="pilot-empty"><ClipboardList size={23}/><p>{filter==='next'?'Žádná objednávka k převzetí.':'Fronta je prázdná.'}</p></div>}
    <div className="bar-board-grid" data-filter={filter}>{shown.map(section=><section className="bar-board-stage" key={section.id} data-stage={section.id} aria-labelledby={'bar-stage-'+section.id}>
-    <header className="bar-board-stage-heading"><div><h2 id={'bar-stage-'+section.id}>{section.label}</h2><p>{sortLabels[section.id]}</p></div><strong>{section.orders.length}</strong></header>
+    <header className="bar-board-stage-heading"><div><h2 id={'bar-stage-'+section.id}>{section.label}</h2>{filter!=='next'&&<p>{sortLabels[section.id]}</p>}</div><strong>{section.orders.length}</strong></header>
     <div className="bar-board-list">
      {!section.orders.length&&<p className="bar-board-empty"><ClipboardList size={17} aria-hidden="true"/> Žádné objednávky</p>}
      {section.orders.map(order=>{
@@ -47,8 +61,7 @@ export function BarBoard<T extends Ticket>({orders,delivered,bars,busy,serverTim
       return <motion.article className="panel bar-ticket" key={order.id}
       layout={reduced?false:'position'} layoutId={reduced?undefined:'bar-ticket-'+order.id}
       initial={reduced?false:{opacity:.4,y:12}} animate={{opacity:1,y:0}} transition={{duration:.26,ease:revealEase}}>
-      <header className="bar-ticket-heading"><div><h3>#{order.code}</h3><p>{bars.find(bar=>bar.id===order.barId)?.name}</p></div><OrderSignal status={order.status}>{orderStatusLabel(order)}</OrderSignal></header>
-      <OrderCountdown compact staff status={order.status} estimate={order.estimate} readyAt={order.readyAt} serverTime={serverTime}/>
+      <OrderProgress order={order} bar={bars.find(bar=>bar.id===order.barId)?.name} staff connected={connected} serverTime={serverTime}/>
       {order.assignment&&<p className="bar-ticket-assignment" data-mine={order.assignment.mine}><UserRound size={15} aria-hidden="true"/>{section.id==='pickup'?`Připravil/a ${order.assignment.name}`:order.assignment.mine?'Připravujete vy':`Připravuje ${order.assignment.name}`}</p>}
       <ul className="bar-ticket-items">{order.items.map(line=><li key={line.drink.id} className={line.done?'done':''}>
        <strong>{line.quantity}×</strong><span>{line.drink.name}</span>{line.done&&<Check size={16} aria-label="Hotovo"/>}
@@ -57,7 +70,10 @@ export function BarBoard<T extends Ticket>({orders,delivered,bars,busy,serverTim
       <div className="bar-ticket-meta"><span>{order.noPayment?'Přijato do fronty':'Zaplaceno'} {paidTime.format(orderPaidAt(order))}</span>{order.vip&&<span className="bar-ticket-vip">VIP stůl {order.vip}</span>}{order.items.some(item=>item.drink.alcohol)&&<span>Ověřit věk 18+</span>}</div>
       <div className="bar-ticket-actions">
        {!assignedElsewhere&&<button className="button primary" type="button" disabled={busy} onClick={()=>needsClaim?onClaim(order):onAdvance(order)}>{needsClaim?'Převzít přípravu':labels[order.status]}</button>}
-       {order.assignment?.canRelease&&onRelease&&<button type="button" className="button secondary compact" disabled={busy} onClick={()=>onRelease(order)}>Uvolnit pro kolegu</button>}
+       {order.assignment?.canRelease&&onRelease&&<details className="bar-ticket-handoff">
+        <summary>Předání kolegovi <ChevronDown size={14} aria-hidden="true"/></summary>
+        <button type="button" className="button secondary compact" disabled={busy} onClick={()=>onRelease(order)}>Uvolnit pro kolegu</button>
+       </details>}
       </div>
      </motion.article>})}
     </div>
