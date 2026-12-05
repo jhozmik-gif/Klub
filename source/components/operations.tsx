@@ -38,6 +38,8 @@ type Data=Omit<DemoState,'orders'|'settings'|'pilotShift'>&{pilotShift?:PilotShi
 const full=(data:Data)=>data.orders.map(order=>({...order,session:''}))
 const localDate=(n:number)=>new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',dateStyle:'medium',timeStyle:'short'}).format(n)
 const amountNumber=(x:FormDataEntryValue|null)=>Math.round(Number(x)*100)
+const categoryPhotos:Record<string,number>={'Signature':0,'Klasické koktejly':0,'Destiláty':2,'Pivo a víno':4,'Nealko':3,'VIP Bottle Service':5}
+const drinkPhotos:Partial<Record<string,number>>={'2':1,'3':1,'4':2,'5':3,'6':1,'7':1,'8':2,'9':3,'10':3,'11':1,'12':3,'13':1,'14':3,'15':2,'29':1,'35':1}
 const paymentMethods={
   card:{cs:'Platební karta',en:'Card',detailCs:'Testovací karta •••• 4242',detailEn:'Test card •••• 4242',Icon:CreditCard},
   apple_pay:{cs:'Apple Pay',en:'Apple Pay',detailCs:'Simulace, neotevře Peněženku',detailEn:'Demo only, does not open Wallet',Icon:Smartphone},
@@ -209,7 +211,7 @@ function Customer({data,action,busy,venue}:{data:Data;action:Action;busy:boolean
   }
   const history=data.orders.filter(o=>o.mine&&o.status!=='pending_payment')
   const itemCount=lines.reduce((sum,line)=>sum+line.quantity,0)
-  return <main className="shell opsMain menuMain"><div className={'menuBanner venue-cover '+(listing?.image??'')}><WaveBackdrop/><div className="menu-identity">{listing&&<VenueMark venue={listing}/>}<div><div className="kicker">{t('TESTOVACÍ NÁPOJOVÝ LÍSTEK','DEMO DRINKS MENU')}</div><h1><MaskedTitle>{data.venueName??venueName}</MaskedTitle></h1></div></div>{(identity||!!data.reviewSummary?.count)&&<div className="menu-address">{identity&&<><span><MapPin size={16} aria-hidden="true"/>{identity.address}</span><a href={identity.website} target="_blank" rel="noopener noreferrer">{t('Oficiální web klubu','Official club website')}</a><a href="/podminky#fotografie-provozoven">{t('Zdroj fotografie','Photo credit')}</a></>}{!!data.reviewSummary?.count&&<span><Star size={15} aria-hidden="true"/> {t('Testovací hodnocení','Demo ratings')} {data.reviewSummary.average.toLocaleString(lang==='en'?'en':'cs',{maximumFractionDigits:1})} / 5 ({data.reviewSummary.count})</span>}</div>}<p>{t('Vyberte drinky a vyzvedněte je na baru.','Choose your drinks and collect them at the bar.')}</p><div className="row"><span className="wait"><Clock3 size={14}/> {wait?wait+'–'+(wait+2)+' min':t('Nedostupné','Unavailable')}</span><button className="button secondary compact" onClick={()=>setLang(lang==='cs'?'en':'cs')}>{lang==='cs'?'English':'Čeština'}</button>{(!inPilot()||history.length>0)&&<button className="button secondary compact" onClick={()=>setScreen('history')}>{inPilot()?t('Zopakovat objednávku','Order again'):t('Objednávky','Orders')}</button>}</div></div>
+  return <main className="shell opsMain menuMain"><div className={'menuBanner venue-cover '+(listing?.image??'')}><WaveBackdrop/><div className="menu-identity">{listing&&<VenueMark venue={listing}/>}<div><div className="kicker">{t('TESTOVACÍ NÁPOJOVÝ LÍSTEK','DEMO DRINKS MENU')}</div><h1><MaskedTitle>{data.venueName??venueName}</MaskedTitle></h1></div></div>{(identity||!!data.reviewSummary?.count)&&<div className="menu-address">{identity&&<><span><MapPin size={16} aria-hidden="true"/>{identity.address}</span><a href={identity.website} target="_blank" rel="noopener noreferrer">{t('Oficiální web klubu','Official club website')}</a></>}{!!data.reviewSummary?.count&&<span><Star size={15} aria-hidden="true"/> {t('Testovací hodnocení','Demo ratings')} {data.reviewSummary.average.toLocaleString(lang==='en'?'en':'cs',{maximumFractionDigits:1})} / 5 ({data.reviewSummary.count})</span>}</div>}<p>{t('Vyberte drinky a vyzvedněte je na baru.','Choose your drinks and collect them at the bar.')}</p><div className="row"><span className="wait"><Clock3 size={14}/> {wait?wait+'–'+(wait+2)+' min':t('Nedostupné','Unavailable')}</span><button className="button secondary compact" onClick={()=>setLang(lang==='cs'?'en':'cs')}>{lang==='cs'?'English':'Čeština'}</button>{(!inPilot()||history.length>0)&&<button className="button secondary compact" onClick={()=>setScreen('history')}>{inPilot()?t('Zopakovat objednávku','Order again'):t('Objednávky','Orders')}</button>}</div></div>
     {order&&order.status!=='completed'&&<div className="menu-active-order">
       <OrderCountdown compact status={order.status} estimate={order.estimate} language={lang}/>
       <button className="notice orderNotice" onClick={()=>setScreen('order')}><Radio size={16}/> #{order.code} · {orderStatusLabel(order)} <ArrowRight size={16}/></button>
@@ -218,7 +220,25 @@ function Customer({data,action,busy,venue}:{data:Data;action:Action;busy:boolean
     {!data.settings.active&&<p className="notice">{t('Příjem objednávek je pozastaven.','Ordering is paused.')}</p>}
     <div className="row menuTools"><label className="search"><Search size={17}/><input aria-label={t('Vyhledat nápoj','Search drinks')} placeholder={t('Vyhledat nápoj','Search drinks')} value={filter} onChange={e=>setFilter(e.target.value)}/></label>{!inPilot()&&<button className="button secondary compact" onClick={()=>setScreen('group')}><Users size={15}/> {t('Skupina','Group')}</button>}</div>
     <div className="tabs"><button className={!cat?'active':''} onClick={()=>setCat('')}>{t('Vše','All')}</button>{categories.map((c,i)=><button className={cat===c?'active':''} key={c} onClick={()=>setCat(c)}>{lang==='en'?['Signature','Classic cocktails','Spirits','Beer & wine','Alcohol-free','VIP Bottle Service'][i]:c}</button>)}</div>
-    <div className="menuGrid">{selected.map((d,i)=><motion.article className="menuCard" key={d.id} initial={reduced?false:{opacity:.64,y:16}} whileInView={{opacity:1,y:0}} viewport={{once:true,amount:.14}} transition={{duration:.44,delay:i%3*.045,ease:revealEase}}><div className={'teaserPhoto photo'+(d.category===categories[5]?5:d.category===categories[3]?4:i%4)}/><div className="menuCardBody"><h3>{d.name}</h3><p>{lang==='en'?d.en||d.description:d.description||descriptions[d.id]||d.en}</p><small>{d.ml} ml{d.alcohol?' · 18+':''}{d.allergens.length?' · '+t('Alergeny','Allergens')+' '+d.allergens.join(', '):''}</small><div className="row"><strong>{czk(d.price)}</strong><button className="iconButton" disabled={busy} aria-label={t('Přidat ','Add ')+d.name} onClick={()=>void add(d.id,1)}>{source[d.id]?<span className="motion-value" key={source[d.id]}>{source[d.id]}</span>:<Plus size={18}/>}</button></div></div></motion.article>)}</div>
+    <div className="menuGrid">{selected.map((drink,index)=>{
+      const photo=drinkPhotos[drink.id]??categoryPhotos[drink.category]??0
+      const description=lang==='en'?drink.en||drink.description:drink.description||descriptions[drink.id]||drink.en
+      const quantity=source[drink.id]
+      return <motion.article className="menuCard" key={drink.id} initial={reduced?false:{opacity:.64,y:16}} whileInView={{opacity:1,y:0}} viewport={{once:true,amount:.14}} transition={{duration:.44,delay:index%3*.045,ease:revealEase}}>
+        <div className="menuCardMedia" aria-hidden="true"><div className={'teaserPhoto photo'+photo}/></div>
+        <div className="menuCardBody">
+          <h3>{drink.name}</h3>
+          {description&&<p>{description}</p>}
+          <small>{drink.ml} ml{drink.alcohol?' · 18+':''}{drink.allergens.length?' · '+t('Alergeny','Allergens')+' '+drink.allergens.join(', '):''}</small>
+          <div className="menuCardActions">
+            <strong>{czk(drink.price)}</strong>
+            <button type="button" className="iconButton" disabled={busy} aria-label={t('Přidat ','Add ')+drink.name} onClick={()=>void add(drink.id,1)}>
+              {quantity?<span className="motion-value" key={quantity}>{quantity}</span>:<Plus size={18}/>}
+            </button>
+          </div>
+        </div>
+      </motion.article>
+    })}</div>
     {!selected.length&&<p>{t('Žádný nápoj neodpovídá vyhledávání.','No drinks match your search.')}</p>}
     {lines.length>0&&<div className="stickyCart"><button className="button primary" onClick={()=>setScreen('cart')}><ShoppingBag size={17}/> {t('Košík','Cart')} · <span key={itemCount} className="motion-value">{itemCount} · {czk(base)}</span> <ArrowRight size={16}/></button></div>}
     {screen&&<OpsDrawer label="Objednávka" onClose={()=>setScreen('')}><div className="motion-drawer-page" key={screen}>

@@ -286,7 +286,8 @@ label { display:grid; gap:7px; color:var(--muted); font-size:.875rem; font-weigh
 .menuBanner:after { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(90deg,#09090bef,#0d0a11b0 55%,#09090b29); }
 .menuBanner.epic::after,.menuBanner.duplex::after { background:linear-gradient(90deg,#09090bf5,#0d0a11b8 65%,#09090bad); }
 .menuBanner h1 { max-width:680px; }
-.menu-identity { display:flex; flex-wrap:wrap; align-items:center; gap:15px; }
+.menu-identity { display:flex; align-items:center; gap:12px; }
+.menu-identity>div { min-width:0; overflow-wrap:anywhere; }
 .menu-identity .venue-mark { min-height:58px; }
 .menu-address { display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:11px; font-size:.875rem; color:#f1e7f7; }
 .menu-address span { display:inline-flex; align-items:center; gap:6px; }
@@ -307,16 +308,19 @@ label { display:grid; gap:7px; color:var(--muted); font-size:.875rem; font-weigh
 .tabs button { border:1px solid var(--line); border-radius:99px; background:var(--panel); color:var(--muted); padding:7px 13px; font-size:.83rem; font-weight:650; }
 .tabs .active { border-color:var(--accent); color:var(--accent); }
 .menuGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(188px,1fr)); gap:12px; }
-.menuCard { background:var(--panel); border:1px solid var(--line); border-radius:9px; overflow:hidden; }
+.menuMain .menuGrid { grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr)); gap:10px; }
+.menuCard { display:grid; grid-template-columns:clamp(72px,20vw,104px) minmax(0,1fr); align-items:start; gap:12px; padding:12px; background:var(--panel); border:1px solid var(--line); border-radius:13px; }
+.menuCardMedia { aspect-ratio:1; border-radius:9px; overflow:hidden; background:var(--panel-2); }
+.menuCardMedia .teaserPhoto { height:100%; }
 .teaserPhoto { background:#211333 url('/cocktails.webp') 0 0/300% 200% no-repeat; }
 .photo0 { background-position:0 0; }.photo1 { background-position:50% 0; }.photo2 { background-position:100% 0; }.photo3 { background-position:0 100%; }.photo4 { background-position:50% 100%; }.photo5 { background-position:100% 100%; }
-.menuCard .teaserPhoto { height:clamp(105px,11vw,155px); }
-.menuCardBody { padding:12px; display:grid; gap:5px; }
-.menuCard h3 { font-size:1.15rem; }
-.menuCard p { font-size:.78rem; min-height:33px; }
-.menuCard small { font-size:.7rem; }
-.menuCardBody>.row { justify-content:space-between; color:var(--accent); font-family:var(--mono); }
-.menuCardBody .iconButton { color:var(--accent); width:35px; height:35px; }
+.menuCardBody { display:flex; flex-direction:column; align-self:stretch; min-width:0; gap:4px; overflow-wrap:anywhere; }
+.menuCard h3 { margin:0; font-size:1.15rem; line-height:1.23; }
+.menuCard p { margin:0; font-size:.86rem; line-height:1.4; }
+.menuCard small { font-size:.77rem; line-height:1.4; }
+.menuCardActions { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:auto; padding-top:2px; color:var(--accent); font-family:var(--mono); }
+.menuCardActions strong { white-space:nowrap; }
+.menuCardActions .iconButton { width:44px; height:44px; color:var(--accent); }
 .stickyCart { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); z-index:8; }
 .stickyCart button { box-shadow:0 6px 26px #000b; }
 .orderNotice { display:flex; gap:8px; align-items:center; }
@@ -499,7 +503,6 @@ label { display:grid; gap:7px; color:var(--muted); font-size:.875rem; font-weigh
 .venue-mark.epic .venue-wordmark { letter-spacing:.13em; border-bottom:2px solid #c5a5ff; padding:0 0 2px .13em; }
 .venue-mark.duplex .venue-wordmark { letter-spacing:-.05em; }
 .venue-mark.duplex .venue-wordmark b { color:#c5a5ff; }
-.venue-photo-credit { color:var(--accent); text-decoration:underline; text-underline-offset:3px; }
 .venue-mark.eclipse,.venue-mark.festival { font:700 .88rem/1 var(--display); }
 .venue-mark.eclipse svg { color:#c0a0ff; }
 .venue-mark.festival .brandIcon { color:#c0a0ff; }
@@ -969,8 +972,9 @@ label { display:grid; gap:7px; color:var(--muted); font-size:.875rem; font-weigh
 .pilot-header-inner { width:min(1440px,100%); min-height:62px; display:flex; align-items:center; gap:17px; margin:auto; padding-inline:var(--pilot-padding); }
 .pilot-header .brand { font-size:clamp(1.32rem,3.55vw,1.58rem); flex:none; }
 .pilot-header-venue { display:flex; align-items:center; gap:8px; min-width:0; padding-left:13px; border-left:1px solid var(--line); font:650 .83rem var(--display); }
-.pilot-header-venue span:last-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.pilot-header-venue .venue-mark { width:27px; height:27px; flex:none; border-radius:6px; }
+.pilot-header-venue>span:last-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pilot-header-venue .venue-mark { min-width:27px; height:27px; padding:3px 6px; border-radius:6px; }
+.pilot-header-venue .venue-wordmark { font-size:.65rem; }
 .pilot-account { position:relative; margin-left:auto; }
 .pilot-account summary { display:flex; align-items:center; gap:4px; list-style:none; color:var(--muted); min-height:44px; }
 .pilot-account summary::-webkit-details-marker,.pilot-order-row summary::-webkit-details-marker { display:none; }
@@ -1095,16 +1099,10 @@ label { display:grid; gap:7px; color:var(--muted); font-size:.875rem; font-weigh
 .pickup-lane .pickupOrder { min-height:57px; margin-bottom:6px; border-radius:10px; background:var(--bg); }
 .pilot-app .menuBanner { margin-bottom:12px; padding:clamp(14px,3vw,24px); min-height:0; border-radius:16px; }
 .pilot-app .menuBanner h1 { font-size:var(--pilot-heading); }
-.pilot-app .menuBanner .venue-mark { width:43px; height:43px; }
+.pilot-app .menuBanner .venue-mark { min-width:43px; min-height:43px; }
+.pilot-app .menuBanner .venue-wordmark { font-size:.86rem; }
 .pilot-app .menuBanner>p { display:none; }
 .pilot-app .menuBanner .menu-address { margin-block:8px; }
-.pilot-app .menuGrid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-.pilot-app .menuCard .teaserPhoto { display:none; }
-.pilot-app .menuCardBody { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 9px; padding:12px; }
-.pilot-app .menuCardBody h3 { font-size:1.15rem; }
-.pilot-app .menuCardBody p { grid-column:1; font-size:.79rem; margin:0; }
-.pilot-app .menuCardBody small { grid-column:1; font-size:.72rem; }
-.pilot-app .menuCardBody>.row { grid-column:2; grid-row:1 / span 3; margin:0; justify-items:end; }
 .pilot-app .mobile-order-list { padding-block:22px 34px; }
 @media (max-width:760px) {
  .pilot-frame { grid-template-columns:minmax(0,1fr); padding-bottom:calc(var(--pilot-nav-height) + env(safe-area-inset-bottom,0px) + 10px); }
@@ -1121,7 +1119,6 @@ label { display:grid; gap:7px; color:var(--muted); font-size:.875rem; font-weigh
  .pilot-app .bar-workspace .opsHead { display:grid; }
  .pilot-app .bar-workspace .controls { display:grid; grid-template-columns:minmax(0,1fr) auto auto; }
  .pilot-app .bar-workspace .controls select { min-width:0; grid-column:1 / -1; }
- .pilot-app .menuGrid { grid-template-columns:minmax(0,1fr); }
  .pilot-app .stickyCart,.pilot-app .ops.bartender>.bar-action-notice[role=alert] { bottom:calc(var(--pilot-nav-height) + env(safe-area-inset-bottom,0px) + 10px); }
  .pilot-team-grid { grid-template-columns:minmax(0,1fr); }
  .pilot-team-add { grid-row:1; }
@@ -1201,10 +1198,6 @@ label { display:grid; gap:7px; color:var(--muted); font-size:.875rem; font-weigh
 @media (prefers-reduced-motion:reduce) {
  .pilot-shift-result summary svg,.pilot-product-details summary svg { transition:none; }
 }
-
-.pilot-header-venue .venue-mark.epic,.pilot-app .menuBanner .venue-mark.epic { padding:2px; }
-.pilot-header-venue .venue-mark.epic .venue-wordmark { font-size:.55rem; }
-.pilot-app .menuBanner .venue-mark.epic .venue-wordmark { font-size:.75rem; }
 
 .nq-skip-link { position:fixed; z-index:100; top:10px; left:12px; padding:9px 13px; border-radius:8px; background:var(--panel); color:var(--text); transform:translateY(-180%); }
 .nq-skip-link:focus { transform:none; }
