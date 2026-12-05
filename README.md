@@ -194,6 +194,12 @@ Zápisy přijímají JSON ze stejného původu a používají relaci prohlíže�
 
 Majitel pilota otevře **Přehled → Produkty → Přidat produkt**. Vyplní název, cenu a kategorii. V dalších údajích může doplnit objem, přípravu, DPH, náklady a alergeny. Nový produkt se po uložení objeví v zákaznickém menu přihlášené provozovny. V katalogu lze změnit údaje i dostupnost.
 
+### Postupy přípravy pro obsluhu
+
+U produktu otevřete **Postup pro obsluhu** a zapište množství na jednu porci, postup a podání. Ukázkové produkty mají předvyplněné recepty bety. Postup můžete upravit nebo vymazat. V **Přehledu podniku → Další → Nastavení** přepínačem **Zobrazovat postupy obsluze** zpřístupníte postupy u aktivních objednávek na baru. Přepínač se ukládá pro danou provozovnu a ve výchozím stavu je vypnutý. Zákaznické menu a výdejní obrazovka postupy nedostávají.
+
+Při výdeji aplikace označí chybný kód červeně přímo u pole. U alkoholu formulář zvlášť zobrazí chybějící potvrzení věku. Po opravě lze dokončit stejnou objednávku.
+
 ### Tým obsluhy
 
 V **Přehledu podniku → Tým** majitel přidá jméno a ověřovanou e-mailovou adresu barmana. Tlačítko **Pozvat** připraví zprávu v e-mailové aplikaci. Barman otevře pilot a přihlásí se stejnou adresou. Jméno z týmu se zobrazuje v přiřazení a záznamech výdeje. Majitel může jméno upravit nebo přístup k baru odebrat. Změny oprávnění se promítnou i do existujících relací. U soukromého ChatGPT Sites musí mít barman současně povolený přístup k webu.

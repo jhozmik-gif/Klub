@@ -3,6 +3,7 @@ export type Stage = typeof stages[number]
 export const statusLabel: Record<Stage,string> = {pending_payment:'Čeká na zaplacení',paid:'Zaplaceno',accepted:'Přijato',preparing:'Připravuje se',ready:'Připraveno',completed:'Vydáno',cancelled:'Zrušeno',refunded:'Refundováno'}
 export const nextStage: Partial<Record<Stage,Stage>> = {paid:'accepted',accepted:'preparing',preparing:'ready',ready:'completed'}
 export const starterBarLimit = 2
+export const preparationGuideMaxLength = 500
 export const plans = [{name:'Starter',price:499,desc:'Pro samostatné bary a menší kluby.',features:[`Až ${starterBarLimit} bary v provozovně`,'QR menu a online platba kartou','Barmanský panel','Základní statistiky']},{name:'Pro',price:1490,desc:'Pro kluby s více bary a plným parketem.',features:['Více barů v provozovně','Smart Bar Routing','Happy Hours a slevové kódy','Vlastní značka a VIP objednávky']},{name:'Enterprise',price:3990,desc:'Pro festivaly a velké provozy.',features:['Neomezený počet barů','API a pokladní integrace','Pokročilé řízení kapacity','Prioritní podpora']}]
 export const czk = (halere:number) => new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK',maximumFractionDigits:halere%100===0?0:2}).format(halere/100)
 export type Drink = {id:string;name:string;en:string;description?:string;category:string;price:number;unitCost?:number;ml:number;seconds:number;alcohol:boolean;vat:number;allergens:number[];stock:boolean}

@@ -1,11 +1,12 @@
 import {z} from 'zod'
-import {amounts,nextStage,routeBar,isActive,isPreparingOrder,waitTime,stages,starterBarLimit,demoPaymentMethods,type Order} from './domain'
+import {amounts,nextStage,routeBar,isActive,isPreparingOrder,waitTime,stages,starterBarLimit,demoPaymentMethods,preparationGuideMaxLength,type Order} from './domain'
 import {address,rateLimit,sameOrigin} from './rate'
 import {initialDemoForVenue,randomToken,validBetaToken,betaCategories,type BetaRepository,type BetaRole,type DemoState,type DemoEvent} from './beta-types'
 import {betaPortalKeys,betaVenues,defaultBetaVenue,findBetaVenue,type BetaVenue} from './venues'
 import {betaLoginMethods,betaVerificationCode,getPersona,type CustomerActivity,type MobileOrder,type MobileProfile} from './mobile-profile'
 import {barQueue,compareBarTickets,type BarAssignment,type DeliveredTicket} from './bar-queue'
 import {pilotBartenders,planPilotShift,type PilotShift} from './pilot-shift'
+import {demoPreparationGuides} from './preparation'
 
 const id=z.string().regex(/^[A-Za-z0-9_-]{1,80}$/)
 const link=z.string().regex(/^[a-f0-9]{48}$/)
@@ -26,7 +27,7 @@ type GroupIndex={workspace:string;expires:number;venue?:string}
 type VisitedShifts=Partial<Record<BetaVenue['slug'],string[]>>
 
 class BetaError extends Error {
- constructor(message:string,readonly status=400){super(message)}
+ constructor(message:string,readonly status=400,readonly code?:'invalid_pickup_code'|'pickup_age_required'){super(message)}
 }
 
 function session(req:Request){
@@ -111,6 +112,15 @@ const safeOrder=(order:Order,mine:boolean)=>{
  const {session,groupId,groupKey,pickupToken,prepAssignment,servedBy,...record}=order
  return {...record,mine,...(order.testRun?{preparedBy:prepAssignment?.name,servedBy}:{})}
 }
+function preparationFor(state:DemoState,drinkIds:Iterable<string>){
+ const enabled=state.preparation?.enabled===true
+ const overrides=state.preparation?.overrides??{}
+ const recipes=Object.fromEntries(Array.from(new Set(drinkIds)).flatMap(id=>{
+  const recipe=Object.hasOwn(overrides,id)?overrides[id]:demoPreparationGuides.get(id)
+  return recipe?[[id,recipe] as const]:[]
+ }))
+ return {enabled,recipes}
+}
 async function viewState(state:DemoState,who:Identity,view:string){
  const name=state.branding?.name??'ECLIPSE CLUB PRAGUE'
  if(view==='pickup')return {
@@ -148,11 +158,12 @@ async function viewState(state:DemoState,who:Identity,view:string){
    id:order.id,code:order.code,barId:order.barId,completedAt:order.completedAt??order.updated,servedBy:order.servedBy,
    items:order.items.map(({drink,quantity})=>({drinkId:drink.id,name:drink.name,quantity}))
   })).sort((a,b)=>b.completedAt-a.completedAt)
-  return {venueName:name,menu:state.menu,bars:state.bars,orders:orders.sort(compareBarTickets),delivered,barLoads,serverTime,betaRole:who.role}
+  const preparation=state.preparation?.enabled?preparationFor(state,orders.flatMap(order=>order.items.map(line=>line.drink.id))):undefined
+  return {venueName:name,menu:state.menu,bars:state.bars,orders:orders.sort(compareBarTickets),delivered,barLoads,serverTime,preparation,betaRole:who.role}
  }
- const {groups,requests,pilotShift,...publicState}=state
+ const {groups,requests,pilotShift,preparation,...publicState}=state
  const shift=pilotShift&&{id:pilotShift.id,startedAt:pilotShift.startedAt,endsAt:pilotShift.endsAt,status:pilotShift.status,blocked:pilotShift.blocked}
- return {...publicState,pilotShift:shift,barLoads,serverTime,venueName:name,betaRole:who.role,orders:state.orders.map(order=>({...safeOrder(order,order.session===who.actor),estimate:estimates.get(order.id)}))}
+ return {...publicState,pilotShift:shift,barLoads,serverTime,venueName:name,betaRole:who.role,preparation:preparationFor(state,state.menu.map(drink=>drink.id)),orders:state.orders.map(order=>({...safeOrder(order,order.session===who.actor),estimate:estimates.get(order.id)}))}
 }
 function stateForMenu(state:DemoState){
  const {menu,bars,promos,settings,branding}=state
@@ -279,7 +290,7 @@ export function createBeta(repository:BetaRepository,pilot?:{identity:PilotIdent
    const staffName=pilot?.identity.name||(staffProfile&&getPersona('bar',staffProfile.persona)?.name)||(who.role==='owner'?'Hostitel směny':'Obsluha')
    return answer(await repository.change<DemoState,unknown>(storage,initialDemo,state=>mutate(state,who,action,body,staffName,legacy)))
   }catch(error){
-   if(error instanceof BetaError)return answer({error:error.message},error.status)
+   if(error instanceof BetaError)return answer({error:error.message,code:error.code},error.status)
    if(error instanceof z.ZodError)return answer({error:'Zkontrolujte zadané údaje.'},400)
    console.error('Beta operation failed',action)
    return answer({error:'Testovací úložiště je dočasně nedostupné.'},503)
@@ -435,8 +446,12 @@ function mutate(state:DemoState,who:Identity,action:string,body:unknown,staffNam
     if(order.prepAssignment===null&&order.status!=='paid')throw new BetaError('Před pokračováním objednávku převezměte.',409)
     claim(order)
    }
-   if(next==='completed'&&(p.code?.trim().toUpperCase()!==(order.pickupToken??legacy)||(order.items.some(i=>i.drink.alcohol)&&p.age!==true)))throw new BetaError('Ověřte soukromý výdejní kód a věk zákazníka.',409)
-   if(next==='completed'){order.completedAt=now;order.servedBy=staffName;audit(`Objednávku #${order.code} vydal/a ${staffName}.`)}
+   if(next==='completed'){
+    const expectedCode=order.pickupToken??legacy
+    if(!expectedCode||p.code?.trim().toUpperCase()!==expectedCode)throw new BetaError('Výdejní kód nefunguje. Zkontrolujte kód zákazníka a zkuste to znovu.',409,'invalid_pickup_code')
+    if(order.items.some(item=>item.drink.alcohol)&&p.age!==true)throw new BetaError('Před výdejem potvrďte ověření věku 18+.',409,'pickup_age_required')
+    order.completedAt=now;order.servedBy=staffName;audit(`Objednávku #${order.code} vydal/a ${staffName}.`)
+   }
    if(next==='ready'){order.items.forEach(i=>i.done=true);order.readyAt=now}
    order.status=next;order.updated=now
    if(next==='preparing')order.prepProgressAt=now
@@ -496,12 +511,22 @@ function mutate(state:DemoState,who:Identity,action:string,body:unknown,staffNam
    drink.stock=p.stock;audit('Sklad: '+drink.name);return {ok:true}
   }
   case 'menu':{
-   const p=z.object({id:id.optional(),name:z.string().trim().min(2).max(80),en:z.string().max(180),description:z.string().trim().max(180).optional(),price:amountInt.min(100),unitCost:amountInt.nullable().optional(),category:z.string().refine(c=>betaCategories.includes(c)),ml:z.number().int().min(1).max(10000),seconds:z.number().int().min(1).max(1800),alcohol:z.boolean(),vat:z.union([z.literal(12),z.literal(21)]),allergens:z.array(z.number().int().min(1).max(14)).max(14)}).parse(body)
+   const {preparation,...p}=z.object({id:id.optional(),name:z.string().trim().min(2).max(80),en:z.string().max(180),description:z.string().trim().max(180).optional(),price:amountInt.min(100),unitCost:amountInt.nullable().optional(),category:z.string().refine(c=>betaCategories.includes(c)),ml:z.number().int().min(1).max(10000),seconds:z.number().int().min(1).max(1800),alcohol:z.boolean(),vat:z.union([z.literal(12),z.literal(21)]),allergens:z.array(z.number().int().min(1).max(14)).max(14),preparation:z.string().trim().max(preparationGuideMaxLength).optional()}).parse(body)
    const existing=state.menu.find(d=>d.id===p.id)
    const drink={...p,id:p.id??crypto.randomUUID(),description:p.description??existing?.description,unitCost:p.unitCost??undefined,stock:existing?.stock??true}
    if(existing)state.menu[state.menu.indexOf(existing)]=drink
    else state.menu.push(drink)
+   if(preparation!==undefined){
+    state.preparation??={enabled:false,overrides:{}}
+    state.preparation.overrides={...state.preparation.overrides,[drink.id]:preparation}
+   }
    audit('Úprava menu: '+drink.name);return {ok:true}
+  }
+  case 'preparation-settings':{
+   const {enabled}=z.object({enabled:z.boolean()}).parse(body)
+   state.preparation={enabled,overrides:state.preparation?.overrides??{}}
+   audit(enabled?'Obsluze se zobrazují postupy nápojů.':'Postupy nápojů byly pro obsluhu skryty.')
+   return {ok:true}
   }
   case 'staff':{
    const p=z.object({name:z.string().trim().min(2).max(80),role:z.enum(['Majitel','Manažer','Hlavní barman','Barman'])}).parse(body)

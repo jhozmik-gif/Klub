@@ -14,7 +14,7 @@ const servedTime=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',dateS
 const historyPageSize=20
 type QueueFilter='all'|'mine'|'next'|'delivered'|(typeof barQueueSections)[number]['id']
 
-export function BarBoard<T extends Ticket>({orders,delivered,bars,busy,serverTime,onAdvance,onClaim,onRelease,connected=true,compact=false}:{orders:T[];delivered:DeliveredTicket[];bars:Bar[];busy:boolean;serverTime?:number;onAdvance:(order:T)=>void;onClaim?:(order:T)=>void;onRelease?:(order:T)=>void;connected?:boolean;compact?:boolean}){
+export function BarBoard<T extends Ticket>({orders,delivered,bars,recipes,busy,serverTime,onAdvance,onClaim,onRelease,connected=true,compact=false}:{orders:T[];delivered:DeliveredTicket[];bars:Bar[];recipes?:Record<string,string>;busy:boolean;serverTime?:number;onAdvance:(order:T)=>void;onClaim?:(order:T)=>void;onRelease?:(order:T)=>void;connected?:boolean;compact?:boolean}){
  const reduced=useReducedMotion()
  const [filter,setFilter]=useState<QueueFilter>('all')
  const [historyLimit,setHistoryLimit]=useState(historyPageSize)
@@ -58,6 +58,7 @@ export function BarBoard<T extends Ticket>({orders,delivered,bars,busy,serverTim
      {section.orders.map(order=>{
       const needsClaim=section.id==='prep'&&onClaim&&!order.assignment
       const assignedElsewhere=section.id==='prep'&&order.assignment&&!order.assignment.mine
+      const guides=section.id==='pickup'||!recipes?[]:order.items.flatMap(({drink})=>Object.hasOwn(recipes,drink.id)?[{id:drink.id,name:drink.name,text:recipes[drink.id]}]:[])
       return <motion.article className="panel bar-ticket" key={order.id}
       layout={reduced?false:'position'} layoutId={reduced?undefined:'bar-ticket-'+order.id}
       initial={reduced?false:{opacity:.4,y:12}} animate={{opacity:1,y:0}} transition={{duration:.26,ease:revealEase}}>
@@ -66,6 +67,10 @@ export function BarBoard<T extends Ticket>({orders,delivered,bars,busy,serverTim
       <ul className="bar-ticket-items">{order.items.map(line=><li key={line.drink.id} className={line.done?'done':''}>
        <strong>{line.quantity}×</strong><span>{line.drink.name}</span>{line.done&&<Check size={16} aria-label="Hotovo"/>}
       </li>)}</ul>
+      {guides.length>0&&<details className="bar-ticket-recipes">
+       <summary>Postup přípravy <ChevronDown size={15} aria-hidden="true"/></summary>
+       <dl>{guides.map(guide=><div key={guide.id}><dt>{guide.name}</dt><dd>{guide.text}</dd></div>)}</dl>
+      </details>}
       {order.note&&<p className="bar-ticket-note">{order.note}</p>}
       <div className="bar-ticket-meta"><span>{order.noPayment?'Přijato do fronty':'Zaplaceno'} {paidTime.format(orderPaidAt(order))}</span>{order.vip&&<span className="bar-ticket-vip">VIP stůl {order.vip}</span>}{order.items.some(item=>item.drink.alcohol)&&<span>Ověřit věk 18+</span>}</div>
       <div className="bar-ticket-actions">

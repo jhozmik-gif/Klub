@@ -9,6 +9,7 @@ export type DemoEvent={kind:'cart'|'cart_empty'|'checkout'|'cancel'|'paid'|'paym
 export type BetaGroup={host:string;items:Record<string,Record<string,number>>;claims:Record<string,{members:string[];expires:number}>}
 export type DemoState={
  pilotShift?:PilotShift;
+ preparation?:{enabled:boolean;overrides:Record<string,string>};
  bars:Bar[];menu:Drink[];orders:Order[];events:DemoEvent[];
  staff:{name:string;role:string}[];promos:{code:string;percent:number}[];
  settings:{fee:number;price:number;plan:string;active:boolean;happy:number;happyStart:string;happyEnd:string;fixed?:number;noPayment?:boolean};

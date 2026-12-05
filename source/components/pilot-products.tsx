@@ -1,11 +1,11 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {ChevronDown,Pencil,Plus,Search,X} from 'lucide-react'
-import {czk,type Drink} from '../lib/domain'
+import {czk,preparationGuideMaxLength,type Drink} from '../lib/domain'
 import {categories} from '../lib/seed'
 
 type ProductAction=(name:string,body:unknown)=>Promise<unknown>
 
-function ProductEditor({id,product,venue,busy,onSave,onClose}:{id:string;product?:Drink;venue:string;busy:boolean;onSave:ProductAction;onClose:()=>void}){
+function ProductEditor({id,product,recipe,venue,busy,onSave,onClose}:{id:string;product?:Drink;recipe?:string;venue:string;busy:boolean;onSave:ProductAction;onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null)
  const [category,setCategory]=useState(product?.category??'')
  const [alcohol,setAlcohol]=useState(product?.alcohol??false)
@@ -29,7 +29,7 @@ function ProductEditor({id,product,venue,busy,onSave,onClose}:{id:string;product
   if(!await onSave('menu',{
    id,name,category,alcohol,description:String(fields.get('description')??'').trim(),en:String(fields.get('en')??'').trim(),
    price:amount('price'),unitCost:fields.get('unitCost')?amount('unitCost'):null,ml:Number(fields.get('ml')),seconds:Number(fields.get('seconds')),
-   vat:Number(fields.get('vat')),allergens:[...new Set(allergens)]
+   vat:Number(fields.get('vat')),allergens:[...new Set(allergens)],preparation:String(fields.get('preparation')??'').trim()
   }))setError('Produkt se nepodařilo uložit. Zkontrolujte údaje a zkuste to znovu.')
  }
  return <dialog ref={dialog} className="pilot-product-editor" aria-labelledby="pilot-product-title" onCancel={event=>{event.preventDefault();if(!busy)onClose()}}>
@@ -46,6 +46,10 @@ function ProductEditor({id,product,venue,busy,onSave,onClose}:{id:string;product
    </div>
    <label>Popis<input name="description" maxLength={180} defaultValue={product?.description}/></label>
    <label className="row"><input type="checkbox" checked={alcohol} onChange={event=>setAlcohol(event.target.checked)}/> Obsahuje alkohol (18+)</label>
+   <details className="pilot-product-details"><summary>Postup pro obsluhu <ChevronDown size={16} aria-hidden="true"/></summary><div className="formGrid">
+    <label>Postup přípravy<textarea name="preparation" rows={4} maxLength={preparationGuideMaxLength} defaultValue={recipe} placeholder="Např. 45 ml ginu, 120 ml toniku, led a plátek limety."/></label>
+    <small>Uveďte množství na jednu porci, postup a způsob podání.</small>
+   </div></details>
    <details className="pilot-product-details"><summary>Další údaje <ChevronDown size={16}/></summary><div className="formGrid">
     <label>Anglický popis<input name="en" maxLength={180} defaultValue={product?.en}/></label>
     <div className="pilot-product-fields">
@@ -62,7 +66,7 @@ function ProductEditor({id,product,venue,busy,onSave,onClose}:{id:string;product
  </dialog>
 }
 
-export function PilotProducts({products,venue,editing,busy,action,onAdd,onEdit,onClose}:{products:Drink[];venue:string;editing?:string;busy:boolean;action:ProductAction;onAdd:()=>void;onEdit:(id:string)=>void;onClose:()=>void}){
+export function PilotProducts({products,recipes,venue,editing,busy,action,onAdd,onEdit,onClose}:{products:Drink[];recipes?:Record<string,string>;venue:string;editing?:string;busy:boolean;action:ProductAction;onAdd:()=>void;onEdit:(id:string)=>void;onClose:()=>void}){
  const [search,setSearch]=useState(''),[notice,setNotice]=useState('')
  const query=search.trim().toLocaleLowerCase('cs')
  const visible=products.filter(product=>!query||`${product.name} ${product.category}`.toLocaleLowerCase('cs').includes(query))
@@ -80,6 +84,6 @@ export function PilotProducts({products,venue,editing,busy,action,onAdd,onEdit,o
    <button type="button" className="pilot-product-stock" data-stock={item.stock} disabled={busy} aria-label={`${item.name}: ${item.stock?'skrýt z nabídky':'zobrazit v nabídce'}`} onClick={()=>void action('stock',{id:item.id,stock:!item.stock})}><i/>{item.stock?'V nabídce':'Skryto'}</button>
    <button type="button" className="iconButton" aria-label={'Upravit '+item.name} onClick={()=>{setNotice('');onEdit(item.id)}}><Pencil size={16}/></button>
   </li>)}</ul>:<p className="pilot-product-notice">{query?'Žádný produkt neodpovídá hledání.':'V nabídce zatím nejsou žádné produkty.'}</p>}
-  {editing&&<ProductEditor key={editing} id={editing} product={product} venue={venue} busy={busy} onSave={save} onClose={onClose}/>}
+  {editing&&<ProductEditor key={editing} id={editing} product={product} recipe={recipes&&Object.hasOwn(recipes,editing)?recipes[editing]:undefined} venue={venue} busy={busy} onSave={save} onClose={onClose}/>}
  </section>
 }

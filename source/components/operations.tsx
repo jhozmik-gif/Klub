@@ -19,7 +19,7 @@ import {PilotProducts} from './pilot-products'
 import {PilotTeam} from './pilot-team'
 import type {PilotShiftSummary} from '@/lib/pilot-shift'
 import {DemoSwitcher} from './marketing'
-import {amounts,batching,czk,isActive,isBarOpen,routeBar,orderPaidAt,orderStatusLabel,waitTime,type DemoPaymentMethod,type Order} from '@/lib/domain'
+import {amounts,batching,czk,isActive,isBarOpen,routeBar,orderPaidAt,orderStatusLabel,preparationGuideMaxLength,waitTime,type DemoPaymentMethod,type Order} from '@/lib/domain'
 import {dateInPrague,reportPeriod} from '@/lib/report-period'
 import {categories,descriptions,venueName,venueSlug} from '@/lib/seed'
 import type {DemoState} from '@/lib/beta-types'
@@ -35,7 +35,8 @@ import {MaskedTitle,OrderSignal,WaveBackdrop,revealEase} from './visual-motion'
 
 type ReviewSummary={count:number;average:number}
 type VisibleOrder=Omit<Order,'session'>&{mine:boolean;preparedBy?:string;pickup?:string;demoSeedCode?:string;estimate?:OrderEta;assignment?:BarAssignment}
-type Data=Omit<DemoState,'orders'|'settings'|'pilotShift'>&{pilotShift?:PilotShiftSummary;orders:VisibleOrder[];delivered?:DeliveredTicket[];serverTime?:number;recommendedBar?:{id:string;wait:number};barLoads?:BarLoad[];reviewSummary?:ReviewSummary;venueName?:string;venueSlug?:string;venueId?:string;schedule?:{id:string;name:string;starts_at:string;ends_at:string|null}[];betaRole?:'owner'|'guest'|'staff';branding?:{name?:string;logo:string;accent:string;ico:string;dic:string;vat:boolean};venues?:{id:string;name:string}[];settings:DemoState['settings']&{fixed?:number;trial?:string}}
+type Data=Omit<DemoState,'orders'|'settings'|'pilotShift'|'preparation'>&{pilotShift?:PilotShiftSummary;preparation?:{enabled:boolean;recipes:Record<string,string>};orders:VisibleOrder[];delivered?:DeliveredTicket[];serverTime?:number;recommendedBar?:{id:string;wait:number};barLoads?:BarLoad[];reviewSummary?:ReviewSummary;venueName?:string;venueSlug?:string;venueId?:string;schedule?:{id:string;name:string;starts_at:string;ends_at:string|null}[];betaRole?:'owner'|'guest'|'staff';branding?:{name?:string;logo:string;accent:string;ico:string;dic:string;vat:boolean};venues?:{id:string;name:string}[];settings:DemoState['settings']&{fixed?:number;trial?:string}}
+type ActionFailure={message:string;code?:string}
 const full=(data:Data)=>data.orders.map(order=>({...order,session:''}))
 const localDate=(n:number)=>new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',dateStyle:'medium',timeStyle:'short'}).format(n)
 const amountNumber=(x:FormDataEntryValue|null)=>Math.round(Number(x)*100)
@@ -107,18 +108,20 @@ function useDemo(venue:string,view:string,betaVenue:string){
     const channel=db.channel('orders-'+venue).on('postgres_changes',{event:'*',schema:'public',table:'pickup_entries',filter:'venue_id=eq.'+venue},()=>void refresh()).subscribe()
     return()=>{void db.removeChannel(channel)}
   },[venue,refresh])
-  const action=async(name:string,body:unknown)=>{
+  const action=async(name:string,body:unknown,onFailure?:(failure:ActionFailure)=>void)=>{
     if(running.current||navigator.onLine===false)return null
     running.current=true
     setBusy(true);setError('')
+    const report=(message:string,code?:string)=>onFailure?onFailure({message,code}):setError(message)
     try{const record=body as Record<string,unknown>;const refund=venue&&name==='refund';const res=await fetch(refund?'/api/orders/'+record.id:venue?'/api/staff/'+name+'?venue='+venue+'&view='+view:betaApi(name,betaVenue),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(refund?{amount:record.value,key:crypto.randomUUID()}:body)});const result=await res.json()
       if(!res.ok){
-        if(view==='bartender'&&res.status===409)await refresh()
-        throw new Error(result.error)
+        if(view==='bartender'&&res.status===409&&!result.code)await refresh()
+        report(result.error??'Akce se nezdařila.',result.code)
+        return null
       }
       await refresh()
       return result}
-    catch(e){setError(e instanceof Error?e.message:'Akce se nezdařila.');return null}
+    catch(e){report(e instanceof Error?e.message:'Akce se nezdařila.');return null}
     finally{running.current=false;setBusy(false)}
   }
   return {data,error:connectionError||error,action,busy:busy||navigator.onLine===false,connected:!connectionError,dismissError:()=>setError('')}
@@ -308,6 +311,10 @@ function Customer({data,action,busy,venue,connected}:{data:Data;action:Action;bu
 function Bartender({data,action,busy,connected}:{data:Data;action:Action;busy:boolean;connected:boolean}){
   const [barId,setBar]=useState(''),[verify,setVerify]=useState<VisibleOrder>(),[code,setCode]=useState(''),[age,setAge]=useState(false),[stock,setStock]=useState(false)
   const [confirmation,setConfirmation]=useState<{order:string;message:string}>()
+  const [pickupFailure,setPickupFailure]=useState<ActionFailure>()
+  const codeInput=useRef<HTMLInputElement>(null),ageInput=useRef<HTMLInputElement>(null)
+  const wrongCode=pickupFailure?.code==='invalid_pickup_code'
+  const unverifiedAge=pickupFailure?.code==='pickup_age_required'
   const audio=useRef<AudioContext|null>(null),known=useRef<Set<string>|null>(null)
   useEffect(()=>{
     const ids=new Set(data.orders.filter(order=>order.status==='paid').map(order=>order.id))
@@ -321,8 +328,12 @@ function Bartender({data,action,busy,connected}:{data:Data;action:Action;busy:bo
   const delivered=(data.delivered??[]).filter(order=>!bar||order.barId===bar.id)
   const batches=bar?batching(full(data).filter(order=>!order.assignment||order.assignment.mine),bar.id):[]
 
+  function updateCode(value:string){
+    setCode(value.trim().replace(/^#/,'').toUpperCase())
+    setPickupFailure(undefined)
+  }
   async function advance(order:VisibleOrder){
-    if(order.status==='ready'){setVerify(order);setCode('');setAge(false)}
+    if(order.status==='ready'){setVerify(order);updateCode('');setAge(false)}
     else if(await action('transition',{id:order.id,expected:order.status})){
       const message=order.status==='paid'?'Převzato':order.status==='accepted'?'Příprava zahájena':'Připraveno k výdeji'
       setConfirmation({order:order.code,message})
@@ -344,7 +355,7 @@ function Bartender({data,action,busy,connected}:{data:Data;action:Action;busy:bo
     <Check size={17} aria-hidden="true"/><span>#{confirmation.order} · {confirmation.message}</span>
     <button type="button" className="iconButton" aria-label="Zavřít potvrzení" onClick={()=>setConfirmation(undefined)}><X size={15}/></button>
    </div>}
-   <BarBoard compact={inPilot()||inOpenBeta()} orders={queue} delivered={delivered} bars={data.bars} serverTime={data.serverTime} busy={busy||!connected} connected={connected} onAdvance={advance}
+   <BarBoard compact={inPilot()||inOpenBeta()} orders={queue} delivered={delivered} bars={data.bars} recipes={connected&&data.preparation?.enabled?data.preparation.recipes:undefined} serverTime={data.serverTime} busy={busy||!connected} connected={connected} onAdvance={advance}
     onClaim={data.serverTime===undefined?undefined:async order=>{if(await action('claim-order',{id:order.id}))setConfirmation({order:order.code,message:'Převzato'})}}
     onRelease={data.serverTime===undefined?undefined:async order=>{if(await action('release-order',{id:order.id}))setConfirmation({order:order.code,message:'Uvolněno pro kolegu'})}}/>
    <div className="bar-workspace-tools">
@@ -358,12 +369,24 @@ function Bartender({data,action,busy,connected}:{data:Data;action:Action;busy:bo
      </ol>
     </details>}
    </div>
-   {verify&&<OpsDrawer label="Ověření výdeje" onClose={()=>setVerify(undefined)}><h2>Výdej objednávky</h2>
-    <form className="formGrid" onSubmit={async event=>{event.preventDefault();const result=await action('transition',{id:verify.id,expected:verify.status,code,age});if(result){setVerify(undefined);setConfirmation({order:verify.code,message:'Vydáno'})}}}>
-     <label>Výdejní kód<input autoFocus required value={code} onChange={event=>setCode(event.target.value.replace('#','').trim())}/></label>
-     <QrScanner onCode={setCode}/>
-     {verify.demoSeedCode&&<button className="button secondary compact" type="button" onClick={()=>setCode(verify.demoSeedCode!)}>Použít ukázkový kód</button>}
-     {ageRequired(verify)&&<label className="row"><input type="checkbox" required checked={age} onChange={event=>setAge(event.target.checked)}/> Ověřil(a) jsem věk 18+</label>}
+   {verify&&<OpsDrawer label="Ověření výdeje" onClose={()=>setVerify(undefined)}><h2>Výdej objednávky #{verify.code}</h2>
+    <form className="formGrid pickup-verification" onSubmit={async event=>{
+     event.preventDefault()
+     setPickupFailure(undefined)
+     const result=await action('transition',{id:verify.id,expected:verify.status,code,age},failure=>{
+      setPickupFailure(failure)
+      if(failure.code==='invalid_pickup_code')codeInput.current?.focus()
+      if(failure.code==='pickup_age_required')ageInput.current?.focus()
+     })
+     if(result){setVerify(undefined);setConfirmation({order:verify.code,message:'Vydáno'})}
+    }}>
+     <label>Výdejní kód<input ref={codeInput} autoFocus required maxLength={20} autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-invalid={wrongCode||undefined} aria-describedby={wrongCode?'pickup-code-error':undefined} value={code} onChange={event=>updateCode(event.target.value)}/></label>
+     {wrongCode&&<p id="pickup-code-error" className="pickup-error" role="alert">{pickupFailure.message}</p>}
+     <QrScanner onCode={updateCode}/>
+     {verify.demoSeedCode&&<button className="button secondary compact" type="button" onClick={()=>updateCode(verify.demoSeedCode!)}>Použít ukázkový kód</button>}
+     {ageRequired(verify)&&<label className="row"><input ref={ageInput} type="checkbox" aria-invalid={unverifiedAge||undefined} aria-describedby={unverifiedAge?'pickup-age-error':undefined} checked={age} onChange={event=>{setAge(event.target.checked);if(unverifiedAge)setPickupFailure(undefined)}}/> Ověřil(a) jsem věk 18+</label>}
+     {unverifiedAge&&<p id="pickup-age-error" className="pickup-error" role="alert">{pickupFailure.message}</p>}
+     {pickupFailure&&!wrongCode&&!unverifiedAge&&<p className="pickup-error" role="alert">{pickupFailure.message}</p>}
      <button className="button primary" disabled={busy||!connected}>Potvrdit výdej</button>
     </form>
    </OpsDrawer>}
@@ -461,7 +484,7 @@ function Dashboard({data,action,busy,admin,demo,bill,initialOrders,embedded}:{da
     const f=new FormData(event.currentTarget)
     try{
       const photo=await upload(f.get('photo'))
-      const result=await action('menu',{id:draft?.id,name:f.get('name'),en:f.get('en'),category:f.get('category'),price:amountNumber(f.get('price')),unitCost:f.get('unitCost')?amountNumber(f.get('unitCost')):null,ml:Number(f.get('ml')),seconds:Number(f.get('seconds')),vat:Number(f.get('vat')),alcohol:f.has('alcohol'),allergens:String(f.get('allergens')||'').split(',').filter(Boolean).map(Number),photo})
+      const result=await action('menu',{id:draft?.id,name:f.get('name'),en:f.get('en'),category:f.get('category'),price:amountNumber(f.get('price')),unitCost:f.get('unitCost')?amountNumber(f.get('unitCost')):null,ml:Number(f.get('ml')),seconds:Number(f.get('seconds')),vat:Number(f.get('vat')),alcohol:f.has('alcohol'),allergens:String(f.get('allergens')||'').split(',').filter(Boolean).map(Number),photo,preparation:f.get('preparation')??undefined})
       if(result){setEdit(undefined);setNotice('Nápoj byl uložen.')}
     }catch{}
   }
@@ -544,9 +567,9 @@ function Dashboard({data,action,busy,admin,demo,bill,initialOrders,embedded}:{da
     {Object.values(data.reviews??{}).filter(review=>inPeriod(review.created)).sort((a,b)=>b.created-a.created).map(review=><article className="mobile-company-review" key={review.orderId}><div className="row spread"><ReviewStars rating={review.rating}/><small>{localDate(review.created)}</small></div><strong>#{data.orders.find(order=>order.id===review.orderId)?.code}</strong>{review.note&&<p>{review.note}</p>}</article>)}
     {!Object.values(data.reviews??{}).some(review=>inPeriod(review.created))&&<p>V tomto období zatím nejsou žádné recenze.</p>}
   </section>}
-  {tab==='Nápojový lístek'&&simple&&<PilotProducts products={data.menu} venue={data.venueName??venueName} editing={edit} busy={busy} action={action} onAdd={addProduct} onEdit={setEdit} onClose={()=>setEdit(undefined)}/>}
+  {tab==='Nápojový lístek'&&simple&&<PilotProducts products={data.menu} recipes={data.preparation?.recipes} venue={data.venueName??venueName} editing={edit} busy={busy} action={action} onAdd={addProduct} onEdit={setEdit} onClose={()=>setEdit(undefined)}/>}
   {tab==='Nápojový lístek'&&!simple&&<><button className="button primary" onClick={()=>setEdit('new')}><Plus size={16}/> Přidat nápoj</button><div className="dataTable"><table><thead><tr><th>Nápoj</th><th>Kategorie</th><th>Cena</th><th>Dostupnost</th><th/></tr></thead><tbody>{data.menu.map(d=><tr key={d.id}><td>{d.name}</td><td>{d.category}</td><td>{czk(d.price)}</td><td><button className="button secondary compact" onClick={()=>void action('stock',{id:d.id,stock:!d.stock})}>{d.stock?'Skladem':'Vyprodáno'}</button></td><td><button className="button secondary compact" onClick={()=>setEdit(d.id)}>Upravit</button></td></tr>)}</tbody></table></div></>}
-  {edit&&!simple&&<OpsDrawer label="Upravit nápoj" onClose={()=>setEdit(undefined)}><h2>{draft?'Upravit nápoj':'Přidat nápoj'}</h2><form key={edit} onSubmit={saveDrink}><label>Název<input name="name" defaultValue={draft?.name} required/></label><label>Anglický popis<input name="en" defaultValue={draft?.en}/></label>{!demo&&<label>Fotografie nápoje<input type="file" name="photo" accept="image/png,image/jpeg,image/webp"/></label>}<label>Kategorie<select name="category" defaultValue={draft?.category}>{categories.map(c=><option key={c}>{c}</option>)}</select></label><label>Cena v Kč<input name="price" type="number" step=".01" min="1" defaultValue={draft?draft.price/100:undefined} required/></label>{<label>Náklad na porci v Kč bez DPH<input name="unitCost" type="number" step=".01" min="0" defaultValue={draft?.unitCost===undefined?undefined:draft.unitCost/100}/></label>}<label>Objem v ml<input name="ml" type="number" min="1" defaultValue={draft?.ml??200} required/></label><label>Doba přípravy v sekundách<input name="seconds" type="number" min="1" defaultValue={draft?.seconds??60} required/></label><label>DPH<select name="vat" defaultValue={draft?.vat??21}><option>21</option><option>12</option></select></label><label>Alergeny 1–14<input name="allergens" defaultValue={draft?.allergens.join(',')}/></label><label className="row"><input type="checkbox" name="alcohol" defaultChecked={draft?.alcohol}/> Alkohol 18+</label><button className="button primary" disabled={busy}>Uložit</button></form></OpsDrawer>}
+  {edit&&!simple&&<OpsDrawer label="Upravit nápoj" onClose={()=>setEdit(undefined)}><h2>{draft?'Upravit nápoj':'Přidat nápoj'}</h2><form key={edit} onSubmit={saveDrink}><label>Název<input name="name" defaultValue={draft?.name} required/></label><label>Anglický popis<input name="en" defaultValue={draft?.en}/></label>{!demo&&<label>Fotografie nápoje<input type="file" name="photo" accept="image/png,image/jpeg,image/webp"/></label>}<label>Kategorie<select name="category" defaultValue={draft?.category}>{categories.map(c=><option key={c}>{c}</option>)}</select></label><label>Cena v Kč<input name="price" type="number" step=".01" min="1" defaultValue={draft?draft.price/100:undefined} required/></label>{<label>Náklad na porci v Kč bez DPH<input name="unitCost" type="number" step=".01" min="0" defaultValue={draft?.unitCost===undefined?undefined:draft.unitCost/100}/></label>}<label>Objem v ml<input name="ml" type="number" min="1" defaultValue={draft?.ml??200} required/></label><label>Doba přípravy v sekundách<input name="seconds" type="number" min="1" defaultValue={draft?.seconds??60} required/></label><label>DPH<select name="vat" defaultValue={draft?.vat??21}><option>21</option><option>12</option></select></label><label>Alergeny 1–14<input name="allergens" defaultValue={draft?.allergens.join(',')}/></label><label className="row"><input type="checkbox" name="alcohol" defaultChecked={draft?.alcohol}/> Alkohol 18+</label>{data.preparation&&<label>Postup pro obsluhu<textarea name="preparation" rows={4} maxLength={preparationGuideMaxLength} defaultValue={draft&&Object.hasOwn(data.preparation.recipes,draft.id)?data.preparation.recipes[draft.id]:undefined}/></label>}<button className="button primary" disabled={busy}>Uložit</button></form></OpsDrawer>}
   {tab==='Tým'&&pilot&&<PilotTeam/>}
   {tab==='Tým'&&!pilot&&<div className="dashboardGrid"><section className="panel formGrid"><h3>Zaměstnanci</h3>{data.staff.map((s,i)=><div key={i} className="row spread"><span>{s.name}</span><span>{s.role}</span></div>)}</section><form className="panel formGrid" onSubmit={e=>void submit(e,'staff',f=>({name:f.get('name'),role:f.get('role')}))}><h3>Přidat člena týmu</h3><label>{demo?'Jméno':'ID uživatele Supabase'}<input name="name" required/></label><label>Role<select name="role">{['Majitel','Manažer','Hlavní barman','Barman'].map(r=><option key={r}>{r}</option>)}</select></label><button className="button primary" disabled={busy}>Přidat</button></form></div>}
   {tab==='Slevy'&&<div className="dashboardGrid"><form className="panel formGrid" onSubmit={e=>void submit(e,'promo',f=>({code:String(f.get('code')).toUpperCase(),percent:Number(f.get('percent'))}))}><h3>Slevové kódy</h3>{data.promos.map(p=><div key={p.code} className="row spread"><span>{p.code}</span><span>{p.percent} %</span></div>)}<label>Kód<input name="code" required/></label><label>Sleva v %<input type="number" min="1" max="100" name="percent" required/></label><button className="button primary" disabled={busy}>Uložit kód</button></form><form className="panel formGrid" onSubmit={e=>demo&&!pilot?void submit(e,'settings',f=>({...data.settings,happy:Number(f.get('happy')),happyStart:f.get('start'),happyEnd:f.get('end')})):void submit(e,'venue-settings',f=>({...branding,happy:Number(f.get('happy')),start:f.get('start'),end:f.get('end')}))}><h3>Happy Hours</h3><label>Sleva v %<input type="number" min="0" max="100" name="happy" defaultValue={data.settings.happy}/></label><label>Začátek<input type="time" name="start" defaultValue={data.settings.happyStart}/></label><label>Konec<input type="time" name="end" defaultValue={data.settings.happyEnd}/></label><button className="button primary" disabled={busy}>Uložit čas</button></form></div>}
@@ -562,6 +585,15 @@ function Dashboard({data,action,busy,admin,demo,bill,initialOrders,embedded}:{da
     <button className="button primary compact" disabled={busy}>Uložit kapacitu</button></form>)}
     <form className="panel formGrid" onSubmit={e=>void submit(e,'create-bar',f=>({name:f.get('name'),staff:Number(f.get('staff')),limit:Number(f.get('limit'))}))}><h3>Přidat bar</h3><label>Název baru<input name="name" required/></label><label>Barmanů na směně<input type="number" name="staff" min={1} defaultValue={1} required/></label><label>Limit čekání v minutách<input type="number" name="limit" min={1} defaultValue={18} required/></label><button className="button primary" disabled={busy}>Přidat bar</button></form></div>}
 
+  {tab==='Nastavení'&&data.preparation&&<section className="panel formGrid preparation-settings">
+    <h3>Postupy přípravy</h3>
+    <label className="row"><input type="checkbox" role="switch" checked={data.preparation.enabled} disabled={busy} onChange={async event=>{
+     const enabled=event.target.checked
+     if(await action('preparation-settings',{enabled}))setNotice(enabled?'Postupy přípravy jsou pro obsluhu zapnuté.':'Postupy přípravy jsou pro obsluhu vypnuté.')
+    }}/> Zobrazovat postupy obsluze</label>
+    <p>Obsluha otevře postup přímo u objednávky na baru. Upravíte ho v detailu produktu.</p>
+    <button className="button secondary compact" type="button" onClick={()=>chooseTab('Nápojový lístek')}>Upravit produkty</button>
+  </section>}
   {tab==='Nastavení'&&branding&&<form className="panel formGrid" onSubmit={saveVenue}><h3>Značka a fakturační údaje</h3>{branding.logo&&<img src={branding.logo} alt="Logo podniku" width="70" height="70"/>}{demo?<label>Název podniku<input name="name" required defaultValue={branding.name??data.venueName}/></label>:<label>Logo do 2 MB<input type="file" name="logo" accept="image/png,image/jpeg,image/webp"/></label>}<label>Akcentní barva<input name="accent" type="color" defaultValue={branding.accent}/></label><label>IČO<input name="ico" pattern="[0-9]{8}" defaultValue={branding.ico}/></label><label>DIČ<input name="dic" maxLength={20} defaultValue={branding.dic}/></label><label className="row"><input type="checkbox" name="vat" defaultChecked={branding.vat}/> Plátce DPH</label><button className="button primary" disabled={busy}>Uložit nastavení</button></form>}
   {tab==='Akce'&&<div className="dashboardGrid"><section className="panel formGrid"><h3>Akce podniku</h3>{data.schedule?.map(e=><div className="row spread" key={e.id}><span>{e.name}</span><small>{localDate(Date.parse(e.starts_at))}{e.ends_at?' – '+localDate(Date.parse(e.ends_at)):''}</small></div>)}{!data.schedule?.length&&<p>Zatím bez naplánovaných akcí.</p>}</section><form className="panel formGrid" onSubmit={e=>void submit(e,'venue-event',f=>({name:f.get('name'),from:new Date(String(f.get('from'))).toISOString(),until:f.get('until')?new Date(String(f.get('until'))).toISOString():null}))}><h3>Přidat akci</h3><label>Název<input name="name" required maxLength={100}/></label><label>Začátek<input type="datetime-local" name="from" required/></label><label>Konec<input type="datetime-local" name="until"/></label><button className="button primary" disabled={busy}>Přidat akci</button></form></div>}
   {tab==='Testovací směna'&&<BetaShift action={action} busy={busy} venue={data.venueSlug??defaultBetaVenue} noPayment={data.settings.noPayment===true}/>}
