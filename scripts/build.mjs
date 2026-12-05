@@ -37,6 +37,7 @@ for(const [name,type] of Object.entries({
  'icon.svg':'image/svg+xml','icon-192.png':'image/png','icon-512.png':'image/png',
  'firmy-192.png':'image/png','firmy-512.png':'image/png','bar-192.png':'image/png','bar-512.png':'image/png',
  'venues/epic-revolucni.webp':'image/webp','venues/duplex-vaclavske.webp':'image/webp',
+ 'venues/epic-logo.png':'image/png','venues/duplex-logo.png':'image/png',
  'noqueue-coupe.webp':'image/webp','noqueue-bar.webp':'image/webp','space-grotesk.woff2':'font/woff2','space-grotesk-ext.woff2':'font/woff2','space-grotesk-ofl.txt':'text/plain; charset=utf-8','cocktails.webp':'image/webp','jakarta.woff2':'font/woff2','jakarta-ext.woff2':'font/woff2','plus-jakarta-sans-ofl.txt':'text/plain; charset=utf-8',
  'offline.html':'text/html; charset=utf-8','sw.js':'text/javascript; charset=utf-8','manifest.webmanifest':'application/manifest+json',
  'firmy.webmanifest':'application/manifest+json','bar.webmanifest':'application/manifest+json'

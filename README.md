@@ -202,7 +202,7 @@ V Supabase Auth přidejte do povolených návratových adres `https://<vaše-dom
 
 ## Podklady provozoven a kontrola bety
 
-EPIC Prague a DupleX mají v betě slovní značky sestavené v NOQUEUE a odkazy na oficiální weby. Písma jsou lokální s licencí OFL. [EPIC Prague](https://www.epicprague.com/) · [DupleX](https://www.duplex.cz/)
+Loga EPIC Prague a DupleX slouží k označení provozoven v betě. Pocházejí z webů klubů a patří příslušným držitelům práv. Písma jsou lokální s licencí OFL. [Logo EPIC Prague](https://www.epicprague.com/dist/front/images/logo_square.svg) · [Logo DupleX](https://www.duplex.cz/wp-content/uploads/2025/03/DUPLEX-rooftop-club-logo-web.png)
 
 - `public/venues/epic-revolucni.webp` zobrazuje palác Batex v Revoluční 3, kde sídlí EPIC Prague. Autor JiriMatejicek, 2021. [Zdroj](https://commons.wikimedia.org/wiki/File:Praha_Stare_Mesto_Revolucni_3.jpg) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 - `public/venues/duplex-vaclavske.webp` zobrazuje DupleX na Václavském náměstí. Autor Jose Mesa, 2011. [Zdroj](https://commons.wikimedia.org/wiki/File:Duplex_Restaurant_Caf%C3%A9_Club_Prague.jpg) · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)

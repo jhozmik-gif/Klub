@@ -22,7 +22,7 @@ Rozsah zahrnuje veřejnou ukázku, soukromý pilot EPIC Prague a jejich zdrojov�
 | 14. Falešné recenze | Web neuvádí fiktivní veřejné reference. Hodnocení v aplikaci vyžaduje vydanou vlastní testovací objednávku. Souhrn v nabídce je označený jako testovací. |
 | 15. Nedoložená tvrzení | Odstraněny sliby o ztrátách, vyšších tržbách a 30 dnech bez paušálu. Kalkulačka uvádí modelový výpočet a tarify jsou ukázkové. |
 | 16. Identifikace podniku | Čeká na potvrzený název, IČO, sídlo a kontaktní e-mail provozovatele. Beta nabízí testovací provoz a nemá nákup placených služeb. |
-| 17. Práva k obrázkům | Karty EPIC Prague a DupleX zobrazují skutečné exteriéry s doloženou licencí Creative Commons. Zdroj, autor, úpravy a licence jsou uvedeny v betě i v [README](README.md#podklady-provozoven-a-kontrola-bety). Slovní značky vytvořila NOQUEUE. Písma mají soubory licence OFL. |
+| 17. Práva k obrázkům | Karty EPIC Prague a DupleX zobrazují skutečné exteriéry s doloženou licencí Creative Commons. Zdroj, autor, úpravy a licence jsou uvedeny v betě i v [README](README.md#podklady-provozoven-a-kontrola-bety). Loga z webů klubů slouží k identifikaci provozoven a mají vlastní držitele práv. Písma mají soubory licence OFL. |
 | 18. Místní právo | Prověřeny české požadavky na cookies, ochranu údajů, spotřebitelský prodej, informace o alergenech, prodej alkoholu a použitelnost pravidel přístupnosti. Reálný prodej vyžaduje posoudit konkrétní provozovnu, identifikaci prodejce a jeho postup ověřování věku. |
 | 19. Další rizika | Omezena velikost požadavku, zápisy a přihlášení. Soukromý pilot používá samostatné úložiště a přístup podle role. QR nebo kód pro výdej patří objednávajícímu hostu. Žádné skutečné platby v tomto nasazení. |
 

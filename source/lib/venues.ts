@@ -6,10 +6,10 @@ export const betaVenues=[
 ] as const
 
 export type BetaVenue=(typeof betaVenues)[number]
-type RealVenueIdentity={address:string;website:string}
+type RealVenueIdentity={address:string;website:string;logo:{src:string;width:number;height:number}}
 export const realVenueIdentity:Partial<Record<BetaVenue['slug'],RealVenueIdentity>>={
- 'epic-club-prague':{address:'Revoluční 3, Praha 1',website:'https://www.epicprague.com/'},
- duplex:{address:'Václavské náměstí 21, Praha 1',website:'https://www.duplex.cz/'}
+ 'epic-club-prague':{address:'Revoluční 3, Praha 1',website:'https://www.epicprague.com/',logo:{src:'/venues/epic-logo.png',width:180,height:180}},
+ duplex:{address:'Václavské náměstí 21, Praha 1',website:'https://www.duplex.cz/',logo:{src:'/venues/duplex-logo.png',width:200,height:68}}
 }
 export const defaultBetaVenue='eclipse-club-prague'
 export const epicPilotVenue='epic-club-prague'

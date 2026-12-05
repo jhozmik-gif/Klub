@@ -17,7 +17,8 @@ export function BetaLegal({path}:{path:string}){
    <h2 id="fotografie-provozoven">Fotografie provozoven</h2>
    <p>EPIC Prague sídlí v paláci Batex. Exteriér zachytil JiriMatejicek v roce 2021. <a href="https://commons.wikimedia.org/wiki/File:Praha_Stare_Mesto_Revolucni_3.jpg">Původní fotografie</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></p>
    <p>DupleX na Václavském náměstí vyfotil Jose Mesa v roce 2011. <a href="https://commons.wikimedia.org/wiki/File:Duplex_Restaurant_Caf%C3%A9_Club_Prague.jpg">Původní fotografie</a> · <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a></p>
-   <p>Fotografie jsou zmenšené, převedené do WebP a v kartách oříznuté podle rozměrů obrazovky. Slovní značky sestavila NOQUEUE pro orientaci v betě.</p>
+   <p>Fotografie jsou zmenšené, převedené do WebP a v kartách oříznuté podle rozměrů obrazovky.</p>
+   <p>Loga označují jednotlivé podniky v ukázce. Pocházejí z oficiálních webů klubů. <a href="https://www.epicprague.com/">EPIC Prague</a> · <a href="https://www.duplex.cz/">DupleX</a></p>
   </>}
   {path==='/soukromi'&&<>
    <p>Veřejná beta spojuje kroky jedné směny pomocí náhodné relace. Zapisuje stav testovacích objednávek, výdej a zadané ukázkové údaje. Nepoužívejte skutečné kontakty ani citlivé údaje v poznámkách či hodnocení.</p>

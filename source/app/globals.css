@@ -499,10 +499,8 @@ label { display:grid; gap:7px; color:var(--muted); font-size:.875rem; font-weigh
 .venue-card-image .venue-category { display:inline-flex; align-items:center; gap:6px; padding:4px 9px; border:1px solid #ffffff3d; border-radius:99px; background:#09090bd9; color:#f5f4f2; font-size:.875rem; }
 .venue-card-image .venue-mark { position:absolute; inset:auto 12px 12px auto; }
 .venue-mark { display:inline-flex; flex:none; align-items:center; justify-content:center; gap:7px; padding:7px 9px; border:1px solid #ffffff36; border-radius:6px; background:#0b0a10eb; color:#f5f4f2; }
-.venue-wordmark { color:#f8f6fa; font:750 1.05rem/1 var(--display); white-space:nowrap; }
-.venue-mark.epic .venue-wordmark { letter-spacing:.13em; border-bottom:2px solid #c5a5ff; padding:0 0 2px .13em; }
-.venue-mark.duplex .venue-wordmark { letter-spacing:-.05em; }
-.venue-mark.duplex .venue-wordmark b { color:#c5a5ff; }
+.venue-mark>img { display:block; width:30px; height:auto; object-fit:contain; }
+.venue-mark.duplex>img { width:80px; }
 .venue-mark.eclipse,.venue-mark.festival { font:700 .88rem/1 var(--display); }
 .venue-mark.eclipse svg { color:#c0a0ff; }
 .venue-mark.festival .brandIcon { color:#c0a0ff; }
@@ -973,8 +971,9 @@ label { display:grid; gap:7px; color:var(--muted); font-size:.875rem; font-weigh
 .pilot-header .brand { font-size:clamp(1.32rem,3.55vw,1.58rem); flex:none; }
 .pilot-header-venue { display:flex; align-items:center; gap:8px; min-width:0; padding-left:13px; border-left:1px solid var(--line); font:650 .83rem var(--display); }
 .pilot-header-venue>span:last-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.pilot-header-venue .venue-mark { min-width:27px; height:27px; padding:3px 6px; border-radius:6px; }
-.pilot-header-venue .venue-wordmark { font-size:.65rem; }
+.pilot-header-venue .venue-mark { min-width:28px; height:30px; padding:3px 5px; }
+.pilot-header-venue .venue-mark>img { width:auto; height:22px; max-width:50px; }
+.pilot-header-venue .venue-mark.eclipse>span,.pilot-header-venue .venue-mark.festival>span:last-child { display:none; }
 .pilot-account { position:relative; margin-left:auto; }
 .pilot-account summary { display:flex; align-items:center; gap:4px; list-style:none; color:var(--muted); min-height:44px; }
 .pilot-account summary::-webkit-details-marker,.pilot-order-row summary::-webkit-details-marker { display:none; }
@@ -1100,7 +1099,6 @@ label { display:grid; gap:7px; color:var(--muted); font-size:.875rem; font-weigh
 .pilot-app .menuBanner { margin-bottom:12px; padding:clamp(14px,3vw,24px); min-height:0; border-radius:16px; }
 .pilot-app .menuBanner h1 { font-size:var(--pilot-heading); }
 .pilot-app .menuBanner .venue-mark { min-width:43px; min-height:43px; }
-.pilot-app .menuBanner .venue-wordmark { font-size:.86rem; }
 .pilot-app .menuBanner>p { display:none; }
 .pilot-app .menuBanner .menu-address { margin-block:8px; }
 .pilot-app .mobile-order-list { padding-block:22px 34px; }
@@ -1124,7 +1122,6 @@ label { display:grid; gap:7px; color:var(--muted); font-size:.875rem; font-weigh
  .pilot-team-add { grid-row:1; }
 }
 @media (max-width:420px) {
- .pilot-header-venue .venue-mark { display:none; }
  .pilot-header-venue { font-size:.75rem; }
  .pilot-shift-heading { align-items:start; }
  .pilot-subnav button { font-size:.79rem; }
