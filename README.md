@@ -78,6 +78,12 @@ Scénář běží 600 sekund v reálném čase. Vytvoří samostatnou směnu EPI
 
 Pro krátkou technickou zkoušku použijte `npm run test:shift -- --seconds=25`. Parametr `--report=/absolutni/cesta/vysledek.json` uloží anonymní statistiky a čas každé objednávky. Časy v tabulce reportu jsou sekundy od prvního přijetí objednávky. Pro hostovaný test použijte `--origin=https://<váš-beta-web>`. Na soukromém ChatGPT Sites lze přidat `--sites-token-stdin` a bezpečně předat token určený pro daný web na standardním vstupu. Test vytváří vlastní izolovanou směnu a web se během něj nemá znovu nasazovat.
 
+### Ověření společného stavu objednávky
+
+Desetiminutová lokální simulace 5. 12. 2026 dokončila 36 objednávek z 12 hostovských relací, celkem 51 nápojů bez plateb. Alex vydal 19 objednávek a Nina 17. Obě fronty byly po konci prázdné. Host a bar dostali stejný odhad u všech 36 objednávek. Test ověřil i odhad majitele, obnovení výdejního kódu a souběžnou přípravu obou barmanů.
+
+Medián od přijetí do připravení byl 30,1 s. Simulované připravení nastalo v mediánu o 64,5 s dříve, než uváděl první odhad. Tyto časy měří scénář s naprogramovanou obsluhou. Shoda odhadu a průchod objednávky bez platby byly ověřeny i samostatnou objednávkou na živé betě. Měření na telefonech v klubu je samostatná zkouška podle postupu výše.
+
 ### Výsledek desetiminutové směny
 
 Automatizovaná směna na živé betě v ChatGPT Sites začala 05. 12. 2026 v 02:34:48 českého času. Použila fiktivní hosty a dva samostatné barmanské profily.
