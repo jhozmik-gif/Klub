@@ -16,7 +16,7 @@ Rozsah zahrnuje veřejnou ukázku, soukromý pilot EPIC Prague a jejich zdrojov�
 | 8. Vložené služby | Žádná vložená vzdálená videa, iframe či měřicí skripty v ověřovaných vstupních stránkách. QR kamera se otevírá na vyžádání. Skripty a připojení klienta omezuje CSP na původ webu. |
 | 9. Přístupnost | Dvanáct kontrol hlavních obrazovek v mobilním Chromium prošlo bez automatického nálezu axe. Klávesnicí byl ověřen přeskok na hlavní obsah a otevřený košík. Doplněn odkaz pro přeskočení na hlavní obsah. Výsledky nejsou úplný audit podle všech režimů a asistivních technologií. |
 | 10. Alternativní texty | Obsahové obrázky a QR kódy mají popis účelu. Dekorativní obrázky používají prázdný alternativní text a znaky provozoven mají vedle sebe textový název. |
-| 11. Kontrast | Ověřen automaticky na hlavních obrazovkách včetně světlého a tmavého webu. U textů na pozadí s fotografií či přechodem zůstávají položky k ruční kontrole. |
+| 11. Kontrast | Na mobilním webu bylo zesíleno stínování za titulkem a úvodním textem. Při doplňkovém měření světlého a tmavého motivu měly dva řádky titulku kontrast nejméně 6,3 : 1 a úvodní text 12,1 : 1. Vzorky dalších prvků ověřené na barevných pozadích prošly. Měření nepokrývá všechny kombinace obsahu a rozlišení. |
 | 12. Klávesnice a formuláře | Formuláře mají štítky a viditelné zaměření. Modální panely používají nativní dialog s klávesou Escape a izolací zaměření. |
 | 13. Popisky tlačítek | Navigační tlačítka mají dostupné názvy odpovídající textu. Tlačítka testovací úhrady a refundace pojmenovávají prováděný úkon. |
 | 14. Falešné recenze | Web neuvádí fiktivní veřejné reference. Hodnocení v aplikaci vyžaduje vydanou vlastní testovací objednávku. Souhrn v nabídce je označený jako testovací. |
@@ -40,6 +40,8 @@ Rozsah zahrnuje veřejnou ukázku, soukromý pilot EPIC Prague a jejich zdrojov�
 | 8. Velké množství přehrání videa | Stránky nemají streamované demo video ani video embed. Skenování QR používá místní náhled kamery se souhlasem uživatele. |
 | 9. Cizí AI na účet aplikace | Zdroj nasazení nemá veřejné AI API ani klíč k poskytovateli AI. Role majitele v pilotu se určuje serverem. |
 | 10. Hromadné přihlašovací kódy | Veřejná beta e-maily nevydává. Pilot omezuje odeslání podle klienta a adresy a má společný strop 50 požadavků na e-mail v hodině před voláním Supabase. Omezení Supabase nebo SMTP platí souběžně. |
+
+Patnáct automatických testů prošlo. Zkrácený test směny se dvěma barmany dokončil 36 objednávek s různými časy připravení a výdeje a bez plateb. Kontrola produkčních závislostí npm v době auditu nenašla známé problémy.
 
 Aplikační rozpočty chrání zápisy a odchozí e-maily. Ceny, monitorování fakturace a limity na straně externích poskytovatelů spravuje jejich účet.
 
