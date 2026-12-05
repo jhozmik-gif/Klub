@@ -1,0 +1,9 @@
+{
+ "name":"noqueue-beta-sites",
+ "private":true,
+ "type":"module",
+ "scripts":{"build":"node scripts/build.mjs","dev":"node scripts/build.mjs && node scripts/local.mjs","test":"node --test scripts/smoke.test.mjs","test:shift":"node scripts/epic-shift.mjs"},
+ "dependencies":{
+  "esbuild":"^0.28.2","react":"^19.1.0","react-dom":"^19.1.0","postcss":"^8.5.0","tailwindcss":"^4.0.0","@tailwindcss/postcss":"^4.0.0","framer-motion":"^12.0.0","lucide-react":"^0.577.0","qrcode":"^1.5.4","jsqr":"^1.4.0","zod":"^4.0.0","fflate":"^0.8.3"
+ }
+}

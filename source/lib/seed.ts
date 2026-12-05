@@ -1,0 +1,26 @@
+import {amounts,type Bar,type Drink,type Order,type Stage} from './domain'
+export const venueSlug='eclipse-club-prague'
+export const venueName='ECLIPSE CLUB PRAGUE'
+export const categories=['Signature','Klasické koktejly','Destiláty','Pivo a víno','Nealko','VIP Bottle Service']
+const recipes:[string,string,number,number,number,boolean,number[]][]=[
+['Purple Eclipse','Fialový gin, citron a ibišek',219,180,85,true,[]],['Midnight Paloma','Tequila, grapefruit a limeta',209,220,75,true,[]],['Velvet Hour','Vodka, malina a vanilka',229,160,90,true,[]],['Dark Matter','Tmavý rum, káva a kakao',229,130,80,true,[]],['Neon Tonic','Gin, yuzu a tonik',209,220,65,true,[]],['Prague Afterglow','Slivovice, broskev a citron',219,180,80,true,[]],['Solar Flare','Mezcal, mango a chilli',239,150,90,true,[]],
+['Espresso Martini','Vodka, kávový likér a espresso',199,140,80,true,[]],['Gin & Tonic','Gin, tonik a limeta',179,220,50,true,[]],['Margarita','Tequila, triple sec a limeta',199,150,75,true,[]],['Negroni','Gin, Campari a vermut',209,120,60,true,[12]],['Mojito','Rum, limeta a máta',189,250,95,true,[]],['Aperol Spritz','Aperol, prosecco a soda',189,250,65,true,[12]],['Whiskey Sour','Bourbon, citron a bílek',209,140,90,true,[3]],['Old Fashioned','Bourbon, bitter a pomeranč',209,110,65,true,[]],
+['Vodka','Čistý obilný destilát',99,40,20,true,[]],['Bourbon','Americká whiskey',119,40,20,true,[]],['Blanco Tequila','Stříbrná tequila',119,40,20,true,[]],['Jägermeister','Bylinný likér',89,40,20,true,[]],['Spiced Rum','Kořeněný rum',109,40,20,true,[]],['Slivovice','Moravský švestkový destilát',99,40,20,true,[]],
+['Pilsner Urquell','Čepovaný světlý ležák',79,500,35,true,[1]],['Prague IPA','Řemeslné svrchně kvašené pivo',99,400,40,true,[1]],['Prosecco','Suché italské šumivé víno',119,150,30,true,[12]],['Ryzlink','Suché bílé víno',109,150,30,true,[12]],['Frankovka','Moravské červené víno',109,150,30,true,[12]],['Rosé','Suché růžové víno',109,150,30,true,[12]],
+['Virgin Mule','Zázvor, limeta a soda',119,220,50,false,[]],['Grapefruit Soda','Grapefruit a perlivá voda',99,250,40,false,[]],['Cola','Vychlazený kolový nápoj',69,330,20,false,[]],['Energy Drink','Perlivý energetický nápoj',89,250,20,false,[]],['Tonic Water','Klasický tonik s chininem',69,200,20,false,[]],['Mattoni','Přírodní minerální voda',59,330,20,false,[]],['Espresso','Čerstvé espresso',65,30,40,false,[]],['Virgin Berry','Maliny, citron a soda',119,220,50,false,[]],
+['Vodka Table Set','Lahev vodky a šest mixerů',2490,700,140,true,[]],['Premium Gin Set','Lahev ginu a šest toniků',2890,700,150,true,[]],['Champagne Brut','Francouzské šampaňské',3490,750,95,true,[12]],['Reserva Rum','Stařený karibský rum',3190,700,130,true,[]],['Zero Proof Set','Prémiový nealko set pro stůl',990,1200,110,false,[]]]
+const english=['Violet gin, lemon and hibiscus','Tequila, grapefruit and lime','Vodka, raspberry and vanilla','Dark rum, coffee and cocoa','Gin, yuzu and tonic','Plum brandy, peach and lemon','Mezcal, mango and chilli','Vodka, coffee liqueur and espresso','Gin, tonic and lime','Tequila, triple sec and lime','Gin, Campari and vermouth','Rum, lime and mint','Aperol, prosecco and soda','Bourbon, lemon and egg white','Bourbon, bitters and orange','Grain spirit','American whiskey','Silver tequila','Herbal liqueur','Spiced rum','Moravian plum brandy','Czech draft lager','Craft India pale ale','Dry Italian sparkling wine','Dry white wine','Moravian red wine','Dry rosé wine','Ginger, lime and soda','Grapefruit and sparkling water','Chilled cola','Sparkling energy drink','Classic quinine tonic','Natural mineral water','Fresh espresso','Raspberries, lemon and soda','Bottle of vodka and six mixers','Bottle of gin and six tonics','French champagne','Aged Caribbean rum','Premium alcohol-free table set']
+export const descriptions=Object.fromEntries(recipes.map((r,i)=>[String(i+1),r[1]]))
+export const menu:Drink[]=recipes.map(([name,,price,ml,seconds,alcohol,allergens],i)=>({id:String(i+1),name,en:english[i],category:categories[i<7?0:i<15?1:i<21?2:i<27?3:i<35?4:5],price:price*100,ml,seconds,alcohol,vat:name==='Mattoni'?12:21,allergens,stock:true}))
+export const bars:Bar[]=[
+{id:'main',name:'Main Stage Bar',staff:3,open:true,categories:categories.slice(0,5),limit:18},
+{id:'underground',name:'Underground Cocktail Bar',staff:2,open:true,categories:categories.slice(0,5),limit:15},
+{id:'vip',name:'VIP Sky Lounge',staff:1,open:true,categories,limit:12}]
+export function seedOrders(now=Date.now()):Order[]{
+  const build=(index:number,status:Stage,barId:string,minutes:number,ids:number[]):Order=>{
+    const a=amounts(ids.map((id,i)=>({drink:menu[id-1],quantity:i%2+1})),index%4===0?1500:0)
+    const created=now-minutes*60000
+    return {id:'seed-'+index,code:'A'+(40+index),status,barId,session:'seed',items:a.lines,total:a.total,tip:a.total-a.subtotal,fee:a.fee,tax:a.tax,created,updated:created+120000,readyAt:['ready','completed'].includes(status)?created+120000:undefined,note:index===2?'Bez ledu':'',vip:'',wait:3}
+  }
+  return [build(1,'preparing','main',4,[9,8]),build(2,'paid','main',2,[9,6]),build(3,'ready','main',6,[12]),build(4,'accepted','underground',3,[4,3]),build(5,'ready','vip',8,[37,40]),...Array.from({length:180},(_,i)=>build(i+10,'completed',bars[i%3].id,(Math.floor(i/6)+1)*1440+(i*29)%300,[i%40+1,(i+8)%40+1]))]
+}
