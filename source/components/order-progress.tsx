@@ -10,7 +10,7 @@ const english={
  ready:'Ready for pickup',completed:'Collected',cancelled:'Cancelled',refunded:'Refunded'
 }
 
-export function OrderProgress({order,bar,language='cs',staff=false,serverTime,pickupCode,connected=true}:{order:ProgressOrder;bar?:string;language?:'cs'|'en';staff?:boolean;serverTime?:number;pickupCode?:string;connected?:boolean}){
+export function OrderProgress({order,bar,language='cs',staff=false,showStatus=true,serverTime,pickupCode,connected=true}:{order:ProgressOrder;bar?:string;language?:'cs'|'en';staff?:boolean;showStatus?:boolean;serverTime?:number;pickupCode?:string;connected?:boolean}){
  const cs=language==='cs'
  const issue=order.issue
  const blocked=issue?.status==='open'
@@ -22,7 +22,7 @@ export function OrderProgress({order,bar,language='cs',staff=false,serverTime,pi
  return <div className="order-progress" data-stage={blocked?'issue':order.status}>
   <div className="order-progress-heading">
    <div><strong>#{order.code}</strong>{bar&&<span><MapPin size={14} aria-hidden="true"/>{bar}</span>}</div>
-   <OrderSignal status={blocked?'issue':order.status}>{label}</OrderSignal>
+   {showStatus&&<OrderSignal status={blocked?'issue':order.status}>{label}</OrderSignal>}
   </div>
   {issue&&<p className="order-progress-issue">
    {blocked?(cs?'Nedostupný nápoj · ':'Unavailable · ')+issue.drinks.join(', ')

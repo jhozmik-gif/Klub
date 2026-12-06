@@ -28,7 +28,7 @@ export function BarAvailability({bars,loads,menu,language='cs',showHeading=true,
     <div className="bar-availability-heading"><h3>{bar.name}</h3><span>{barLoadLabel(load,language)}</span></div>
     <div className="bar-load-meter" aria-hidden="true"><span style={{width:load.load+'%'}}/></div>
     <div className="bar-availability-details"><span>{t.queued}: <strong>{load.queued}</strong></span>{load.status==='open'&&(!compact||load.waitSeconds>0)&&<span>{load.waitSeconds?`${t.wait} ~${Math.ceil(load.waitSeconds/60)} min`:t.noWait}</span>}</div>
-    {soldOut&&<p className="bar-stock-summary">{soldOut.length?`Vyprodáno · ${soldOut.map(drink=>drink.name).join(', ')}`:'Bez výpadků zásob'}</p>}
+    {!!soldOut?.length&&<p className="bar-stock-summary">Vyprodáno · {soldOut.map(drink=>drink.name).join(', ')}</p>}
    </article>]
   })}</div>
  </section>

@@ -9,16 +9,17 @@ export type PilotOrderFilter='all'|'active'|'late'|'issue'
 const date=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',dateStyle:'short',timeStyle:'short'})
 const time=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',timeStyle:'medium'})
 
-export function PilotOrderRow({order,bar,compact=false}:{order:PilotOrder;bar?:string;compact?:boolean}){
+export function PilotOrderRow({order,bar,compact=false,overdue=false}:{order:PilotOrder;bar?:string;compact?:boolean;overdue?:boolean}){
  const times=[['Přijata',order.created],['Zahájena',order.prepProgressAt],['Hotová',order.readyAt],['Vydána',order.completedAt]] as const
  return <details className="pilot-order-row">
   <summary>
-   <span className="pilot-order-id"><strong>#{order.code}</strong>{order.testRun&&<small>Test</small>}</span>
-   <span className="pilot-order-content"><strong>{order.items.map(({drink,quantity})=>`${quantity}× ${drink.name}`).join(', ')}</strong><small>{bar}{!compact&&` · ${date.format(order.created)}`}</small></span>
-   <OrderSignal status={order.issue?.status==='open'?'issue':order.status}>{orderStatusLabel(order)}</OrderSignal>
+   <span className="pilot-order-title"><strong>#{order.code}</strong><small>{[bar,compact?undefined:date.format(order.created),order.testRun?'Test':undefined].filter(Boolean).join(' · ')}</small></span>
+   <span className="pilot-order-content"><strong>{order.items.map(({drink,quantity})=>`${quantity}× ${drink.name}`).join(', ')}</strong></span>
+   <OrderSignal status={order.issue?.status==='open'?'issue':overdue?'late':order.status}>{overdue?'Po termínu':orderStatusLabel(order)}</OrderSignal>
    <ChevronDown className="pilot-order-chevron" size={16} aria-hidden="true"/>
   </summary>
   <div className="pilot-order-detail">
+   <ul className="pilot-order-items">{order.items.map(({drink,quantity})=><li key={drink.id}><strong>{quantity}×</strong> {drink.name}</li>)}</ul>
    <dl>{times.flatMap(([label,value])=>value===undefined?[]:[<div key={label}><dt>{label}</dt><dd>{time.format(value)}</dd></div>])}</dl>
    <div className="pilot-order-extra">
     {order.preparedBy&&<p>Příprava <strong>{order.preparedBy.replace(' (test)','')}</strong></p>}
@@ -45,7 +46,7 @@ export function PilotOrders({orders,barNames,initialFilter='all',serverTime=Date
    <div className="pilot-segment" aria-label="Stav objednávky">{([['all','Vše'],['active','Aktivní'],['issue','K dořešení'],['late','Po termínu'],['completed','Vydané']] as const).map(([id,label])=><button type="button" aria-pressed={filter===id} key={id} onClick={()=>{setFilter(id);setLimit(25)}}>{label}</button>)}</div>
   </div>
   {orders.some(order=>order.testRun)&&<label className="row pilot-order-test-filter"><input type="checkbox" checked={withTests} onChange={event=>{setWithTests(event.target.checked);setLimit(25)}}/> Zobrazit i testovací objednávky</label>}
-  {visible.length?<div className="pilot-order-stack">{visible.slice(0,limit).map(order=><PilotOrderRow key={order.id} order={order} bar={barNames[order.barId]}/>)}</div>:<div className="pilot-empty"><ReceiptText size={23}/><p>{query?'Žádná odpovídající objednávka.':'Zatím žádné objednávky.'}</p></div>}
+  {visible.length?<div className="pilot-order-stack">{visible.slice(0,limit).map(order=><PilotOrderRow key={order.id} order={order} bar={barNames[order.barId]} overdue={isPastOrderEstimate(order,serverTime)}/>)}</div>:<div className="pilot-empty"><ReceiptText size={23}/><p>{query?'Žádná odpovídající objednávka.':'Zatím žádné objednávky.'}</p></div>}
   {visible.length>limit&&<button className="button secondary compact" onClick={()=>setLimit(limit+25)}>Zobrazit další</button>}
  </section>
 }
