@@ -1,12 +1,12 @@
 import {useEffect,useState} from 'react'
 import {CircleCheck,Clock3} from 'lucide-react'
-import {isPreparingOrder,type Bar,type Stage} from '../lib/domain'
+import {isPreparingOrder,type Bar,type Drink,type Stage} from '../lib/domain'
 import type {BarLoad,OrderEta} from '../lib/bar-queue'
 
 type Language='cs'|'en'
 const copy={
- cs:{title:'Vytížení barů',free:'Volno',steady:'Střední vytížení',busy:'Vytížený',full:'Plná kapacita',closed:'Nepřijímá objednávky',queued:'Ve frontě',noWait:'Bez čekání ve frontě',wait:'Čekání ve frontě',eta:'Odhad do připravení',ready:'Připraveno k vyzvednutí',late:'Odhad vypršel',confirmation:'Čekáme na potvrzení baru.'},
- en:{title:'How busy are the bars?',free:'Quiet',steady:'Moderate',busy:'Busy',full:'At capacity',closed:'Not taking orders',queued:'In queue',noWait:'No queue',wait:'Estimated queue time',eta:'Estimated time until ready',ready:'Ready for pickup',late:'Estimate exceeded',confirmation:'Waiting for the bar to confirm.'}
+ cs:{title:'Vytížení barů',free:'Volno',steady:'Střední vytížení',busy:'Vytížený',full:'Plná kapacita',closed:'Nepřijímá objednávky',queued:'Ve frontě',noWait:'Bez čekání ve frontě',wait:'Čekání ve frontě',eta:'Odhad do připravení',ready:'Připraveno k vyzvednutí',late:'Bar má zpoždění',confirmation:'Objednávka je stále ve frontě nebo v přípravě.'},
+ en:{title:'How busy are the bars?',free:'Quiet',steady:'Moderate',busy:'Busy',full:'At capacity',closed:'Not taking orders',queued:'In queue',noWait:'No queue',wait:'Estimated queue time',eta:'Estimated time until ready',ready:'Ready for pickup',late:'The bar is running late',confirmation:'Your order is still queued or being prepared.'}
 }
 
 function loadLevel(load:BarLoad){
@@ -15,7 +15,7 @@ function loadLevel(load:BarLoad){
 }
 export const barLoadLabel=(load:BarLoad,language:Language='cs')=>copy[language][loadLevel(load)]
 
-export function BarAvailability({bars,loads,language='cs',showHeading=true,compact=false}:{bars:Bar[];loads?:BarLoad[];language?:Language;showHeading?:boolean;compact?:boolean}){
+export function BarAvailability({bars,loads,menu,language='cs',showHeading=true,compact=false}:{bars:Bar[];loads?:BarLoad[];menu?:Drink[];language?:Language;showHeading?:boolean;compact?:boolean}){
  if(!loads?.length)return null
  const t=copy[language]
  return <section className="bar-availability" aria-label={t.title}>
@@ -23,10 +23,12 @@ export function BarAvailability({bars,loads,language='cs',showHeading=true,compa
   <div className="bar-availability-grid">{bars.flatMap(bar=>{
    const load=loads.find(item=>item.barId===bar.id)
    if(!load)return []
+   const soldOut=menu?.filter(drink=>drink.stock&&bar.unavailableDrinkIds?.includes(drink.id))
    return [<article className="bar-availability-card" key={bar.id} data-load={loadLevel(load)}>
     <div className="bar-availability-heading"><h3>{bar.name}</h3><span>{barLoadLabel(load,language)}</span></div>
     <div className="bar-load-meter" aria-hidden="true"><span style={{width:load.load+'%'}}/></div>
     <div className="bar-availability-details"><span>{t.queued}: <strong>{load.queued}</strong></span>{load.status==='open'&&(!compact||load.waitSeconds>0)&&<span>{load.waitSeconds?`${t.wait} ~${Math.ceil(load.waitSeconds/60)} min`:t.noWait}</span>}</div>
+    {soldOut&&<p className="bar-stock-summary">{soldOut.length?`Vyprodáno · ${soldOut.map(drink=>drink.name).join(', ')}`:'Bez výpadků zásob'}</p>}
    </article>]
   })}</div>
  </section>

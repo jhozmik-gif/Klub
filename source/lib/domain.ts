@@ -7,7 +7,7 @@ export const preparationGuideMaxLength = 500
 export const plans = [{name:'Starter',price:499,desc:'Pro samostatné bary a menší kluby.',features:[`Až ${starterBarLimit} bary v provozovně`,'QR menu a online platba kartou','Barmanský panel','Základní statistiky']},{name:'Pro',price:1490,desc:'Pro kluby s více bary a plným parketem.',features:['Více barů v provozovně','Smart Bar Routing','Happy Hours a slevové kódy','Vlastní značka a VIP objednávky']},{name:'Enterprise',price:3990,desc:'Pro festivaly a velké provozy.',features:['Neomezený počet barů','API a pokladní integrace','Pokročilé řízení kapacity','Prioritní podpora']}]
 export const czk = (halere:number) => new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK',maximumFractionDigits:halere%100===0?0:2}).format(halere/100)
 export type Drink = {id:string;name:string;en:string;description?:string;category:string;price:number;unitCost?:number;ml:number;seconds:number;alcohol:boolean;vat:number;allergens:number[];stock:boolean}
-export type Bar = {id:string;name:string;staff:number;open:boolean;categories:string[];limit:number;hourly?:number|null;opens?:string|null;closes?:string|null}
+export type Bar = {id:string;name:string;staff:number;open:boolean;categories:string[];limit:number;hourly?:number|null;opens?:string|null;closes?:string|null;unavailableDrinkIds?:string[]}
 export type Line = {drink:Drink;quantity:number;done:boolean;gross:number;vat?:number;unitCost?:number}
 export const demoPaymentMethods = ['card','apple_pay','google_pay'] as const
 export type DemoPaymentMethod = typeof demoPaymentMethods[number]
@@ -42,10 +42,13 @@ export function isBarOpen(bar:Bar,now=Date.now()){
  const local=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now)
  return bar.opens<bar.closes?(local>=bar.opens&&local<bar.closes):(local>=bar.opens||local<bar.closes)
 }
+export const barCanServe=(bar:Bar,drink:Pick<Drink,'id'|'stock'|'category'>)=>drink.stock&&bar.categories.includes(drink.category)&&!bar.unavailableDrinkIds?.includes(drink.id)
 export function routeBar(bars:Bar[],orders:Order[],items:{drink:Drink;quantity:number}[],preferred?:string){
   const count=items.reduce((s,i)=>s+i.quantity,0)
   const now=Date.now()
-  return bars.filter(b=>isBarOpen(b,now)&&(!b.hourly||ordersInLastHour(orders,b.id,now)<b.hourly)&&(!preferred||b.id===preferred)&&items.every(i=>i.drink.stock&&b.categories.includes(i.drink.category)))
+  const requested=bars.find(bar=>bar.id===preferred)
+  const requiredBar=requested&&items.some(({drink})=>requested.unavailableDrinkIds?.includes(drink.id))?undefined:preferred
+  return bars.filter(b=>isBarOpen(b,now)&&(!b.hourly||ordersInLastHour(orders,b.id,now)<b.hourly)&&(!requiredBar||b.id===requiredBar)&&items.every(i=>barCanServe(b,i.drink)))
     .map(bar=>({bar,wait:waitTime(bar,orders,items)}))
     .filter(({bar,wait})=>wait<bar.limit&&(wait<bar.limit*.7||count<=4))
     .sort((a,b)=>a.wait-b.wait)[0]

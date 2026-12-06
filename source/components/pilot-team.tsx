@@ -17,6 +17,16 @@ function inviteLink(member:Member){
  return `mailto:${encodeURIComponent(member.email)}?${new URLSearchParams({subject:'Pozvánka pro obsluhu EPIC Prague',body:message}).toString().replace(/\+/g,'%20')}`
 }
 
+export function PilotAccessOverview(){
+ const [members,setMembers]=useState<Member[]>(),[failed,setFailed]=useState(false)
+ useEffect(()=>{
+  let live=true
+  void teamRequest().then(data=>{if(live)setMembers(data.members??[])},()=>{if(live)setFailed(true)})
+  return ()=>{live=false}
+ },[])
+ return <div><h3>Přístup k baru</h3><p>{failed?'Tým se nepodařilo načíst.':members?members.length?members.map(member=>member.name).join(', '):'Zatím jen majitel.':'Načítám přístupy…'}</p></div>
+}
+
 export function PilotTeam(){
  const [members,setMembers]=useState<Member[]>(),[name,setName]=useState(''),[email,setEmail]=useState('')
  const [editing,setEditing]=useState<Member>(),[removing,setRemoving]=useState<Member>(),[latest,setLatest]=useState<Member>(),[showForm,setShowForm]=useState(false)

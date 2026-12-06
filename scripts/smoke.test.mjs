@@ -274,12 +274,85 @@ test('pilot team changes apply to verified accounts and their existing sessions'
   const claimed=board.orders.find(order=>order.id===id)
   assert.match(board.preparation.recipes[menu[0].id],/šejkru/)
   assert.equal(claimed.assignment.name,'Jana Nováková')
+  for(const expected of ['accepted','preparing'])await request('transition',staffCookie,{id,expected})
+  const ready=(await request('state?view=menu',ownerCookie)).orders.find(order=>order.id===id)
+  const lookup=await request('pickup-lookup',staffCookie,{code:ready.pickup})
+  assert.equal(lookup.id,id)
+  assert.equal(lookup.ageRequired,true)
+  await request('transition',staffCookie,{id,expected:'ready',code:ready.pickup,age:true})
   await request('team',ownerCookie,{action:'remove',email:staffEmail})
   await request('team',ownerCookie,{action:'remove',email:legacyEmail})
   assert.equal((await request('auth/session',staffCookie)).user.role,'guest')
   assert.equal((await request('auth/session',legacyCookie)).user.role,'guest')
   await request('transition',staffCookie,{id,expected:'accepted'},403)
+  await request('pickup-lookup',staffCookie,{code:ready.pickup},403)
   assert.deepEqual((await request('team',ownerCookie)).members,[])
+ }finally{DB.close()}
+})
+
+test('a lost checkout response recovers the same order, stock routes new tickets and scanning respects roles',async()=>{
+ const DB=localD1(':memory:'),origin='https://beta.test',venue='epic-club-prague'
+ const env={DB,NOQUEUE_OPEN_BETA:'true'}
+ function browser(previousCookie=''){
+  let cookie=previousCookie
+  async function send(action,body,expected=200,slug=venue){
+   const join=action.includes('?')?'&':'?'
+   const response=await worker.fetch(new Request(origin+'/api/demo/'+action+join+'venue='+slug,{
+    headers:{origin,cookie,...(body?{'Content-Type':'application/json'}:{})},
+    ...(body?{method:'POST',body:JSON.stringify(body)}:{})
+   }),env)
+   cookie=response.headers.get('set-cookie')?.split(';')[0]??cookie
+   assert.equal(response.status,expected,action)
+   return response.json()
+  }
+  return {send,cookie:()=>cookie}
+ }
+ try{
+  const owner=browser(),firstHost=browser(),guest=browser(),staff=browser()
+  const guestInvite=(await owner.send('invite',{role:'guest'})).id
+  await guest.send('join',{id:guestInvite})
+  await staff.send('join',{id:(await owner.send('invite',{role:'staff'})).id})
+  const menu=await guest.send('state?view=menu')
+  const drink=menu.menu.find(item=>!item.alcohol)
+  const firstBar=menu.recommendedBar.id,alternate=menu.bars.find(bar=>bar.id!==firstBar)
+  const payload={key:crypto.randomUUID(),scope:menu.checkoutScope,items:[{id:drink.id,quantity:1}],tip:0,promo:'',barId:firstBar,note:'',vip:''}
+  const status='checkout-status?'+new URLSearchParams({key:payload.key,scope:payload.scope})
+  assert.deepEqual(await guest.send(status),{order:null})
+  // The write arrives at the server, but the client never receives the response.
+  await guest.send('checkout',payload)
+  const reopened=browser(guest.cookie())
+  const {order:receipt}=await reopened.send(status)
+  assert.equal(receipt.noPayment,true)
+  assert.deepEqual(await reopened.send('checkout',payload),receipt)
+  assert.equal((await owner.send('state?view=dashboard')).orders.length,1)
+  await firstHost.send(status,null,409)
+  await reopened.send('checkout',payload,409,'duplex')
+  await reopened.send('bar-stock',{barId:firstBar,id:drink.id,stock:false},403)
+  await staff.send('bar-stock',{barId:firstBar,id:drink.id,stock:false})
+  const {id:routed}=await reopened.send('checkout',{...payload,key:crypto.randomUUID()})
+  const board=await staff.send('state?view=bartender')
+  assert.equal(board.orders.find(order=>order.id===receipt.id).barId,firstBar)
+  assert.equal(board.orders.find(order=>order.id===routed).barId,alternate.id)
+  assert.deepEqual(board.bars.find(bar=>bar.id===firstBar).unavailableDrinkIds,[drink.id])
+  await staff.send('bar-stock',{barId:alternate.id,id:drink.id,stock:false})
+  await reopened.send('checkout',{...payload,key:crypto.randomUUID()},409)
+  assert.equal((await owner.send('state?view=dashboard')).orders.length,2)
+  await staff.send('bar-stock',{barId:alternate.id,id:drink.id,stock:true})
+  const code=(await reopened.send('state?view=menu')).orders.find(order=>order.id===routed).pickup
+  await reopened.send('pickup-lookup',{code},403)
+  assert.match((await staff.send('pickup-lookup',{code},409)).error,/ještě není připravena/)
+  for(const expected of ['paid','accepted','preparing'])await staff.send('transition',{id:routed,expected})
+  assert.equal((await staff.send('pickup-lookup',{code:'WRONG'},409)).code,'invalid_pickup_code')
+  assert.deepEqual(await staff.send('pickup-lookup',{code}),{
+   id:routed,code:board.orders.find(order=>order.id===routed).code,barId:alternate.id,ageRequired:false,items:[{name:drink.name,quantity:1}]
+  })
+  await staff.send('transition',{id:routed,expected:'ready',code,age:false})
+  assert.match((await staff.send('pickup-lookup',{code},409)).error,/už byla vydána/)
+  const {id:otherInvite}=await firstHost.send('invite',{role:'guest'})
+  await reopened.send('join',{id:otherInvite})
+  const rejected=await reopened.send('checkout',payload,409)
+  assert.equal(rejected.code,'checkout_scope_changed')
+  assert.equal((await firstHost.send('state?view=dashboard')).orders.length,0)
  }finally{DB.close()}
 })
 

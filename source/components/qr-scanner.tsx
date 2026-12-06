@@ -2,9 +2,9 @@
 import {useEffect,useRef,useState} from 'react'
 import {Camera,X} from 'lucide-react'
 import jsQR from 'jsqr'
-export function QrScanner({onCode}:{onCode:(code:string)=>void}){
+export function QrScanner({onCode,initiallyOpen=false}:{onCode:(code:string)=>void;initiallyOpen?:boolean}){
  const video=useRef<HTMLVideoElement>(null)
- const [open,setOpen]=useState(false),[error,setError]=useState('')
+ const [open,setOpen]=useState(initiallyOpen),[error,setError]=useState('')
  const callback=useRef(onCode)
  callback.current=onCode
  useEffect(()=>{

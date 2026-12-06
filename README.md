@@ -55,6 +55,13 @@ Sestavení vytvoří Worker `dist/server/index.js`, který obsluhuje stránky, k
 5. Každý barman používá vlastní profil. Při prvním převzetí se objednávka přiřadí jedné osobě. Druhá vidí přiřazení a může objednávku převzít po uvolnění. Obsluha potvrdí připravení a k výdeji zadá soukromý kód zákazníka. U alkoholu potvrdí kontrolu věku 18+. Opakovaný nebo souběžný výdej stejné objednávky API odmítne.
 6. Host sleduje stav a odpočet. Firma vidí výsledný stav ve své tabulce. Ve frontě baru se hotová objednávka přesune mezi **Vydané** s časem a jménem obsluhy. Za výdej získá host 100 bodů a dalších 25 za jedno hodnocení.
 
+### Odeslání, výdej a dostupnost po barech
+
+- Před odesláním host uvidí rozmezí čekání. Při výpadku má **Čekám na potvrzení**. Aplikace uloží identifikátor pokusu i položky do prohlížeče, po návratu ve stejné relaci nejdřív ověří přijetí a používá stejný identifikátor při opakování. Přijatou objednávku znovu nevytvoří. Po překročení odhadu zůstane bar v panelu s informací **Bar má zpoždění**.
+- Obsluha otevře **Výdej přes QR** rovnou z fronty. Kamera nebo ruční kód najde připravenou objednávku ve stejné provozovně. Zobrazí bar a položky, u alkoholu vyžádá ověření věku. Výdej dokončí samostatné potvrzení.
+- V **Dostupnosti nápojů** vyberte bar a jedním klepnutím změňte sklad položky. Nová objednávka hledá bar, který zvládne všechny položky. Již přijaté lístky zůstávají na původním baru a upozorní na problém se zásobou.
+- **Přehled podniku** ukazuje stav příjmu a vyprodané položky po barech, přístup obsluhy a stav postupů přípravy. V soukromém pilotu ukazuje jména účtů s povoleným přístupem k baru. Ve veřejné betě vede k pozvánkám do oddělené testovací směny.
+
 ### Zkouška na telefonech v EPIC Prague
 
 1. Majitel otevře přehled a přes **QR kódy** připraví vstup do zákaznického menu. Pro sdílenou betu dá obsluze pozvánku do stejné směny. V neveřejném pilotu použije každý člen obsluhy schválený e-mail.

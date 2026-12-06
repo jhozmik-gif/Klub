@@ -32,7 +32,7 @@ export function BetaLegal({path}:{path:string}){
     <div><dt><code>nq_demo</code></dt><dd>Náhodná relace pro ukázkové objednávky a směnu. Platí 30 dní.</dd></div>
     <div><dt><code>nq_epic_pilot</code></dt><dd>Přihlášení do neveřejného pilota. Platí podle ověření, nejvýše osm hodin.</dd></div>
     <div><dt><code>nq_epic_pkce</code></dt><dd>Dočasný ověřovací údaj pro volitelný přihlašovací postup. Při novém přihlášení přes Google platí deset minut.</dd></div>
-    <div><dt>Úložiště prohlížeče</dt><dd>Košík, poslední otevřená objednávka a zvolené nastavení rozhraní zůstávají v prohlížeči do vymazání nebo do nahrazení další volbou. Základní stránka je dostupná i při výpadku připojení.</dd></div>
+    <div><dt>Úložiště prohlížeče</dt><dd>Košík, poslední otevřená objednávka a zvolené nastavení rozhraní zůstávají v prohlížeči do vymazání nebo do nahrazení další volbou. Rozpracované odeslání se uloží s obsahem objednávky, aby šlo po výpadku obnovit bez duplikátu. Po potvrzení nebo zamítnutí se tento záznam odstraní. Základní stránka je dostupná i při výpadku připojení.</dd></div>
    </dl>
    <p>ChatGPT Sites může samostatně používat technické prostředky pro přihlášení a zabezpečení. Údaje webu můžete vymazat v nastavení prohlížeče. Tím skončí i přístup k anonymní relaci.</p>
   </>}

@@ -12,7 +12,8 @@ const english={
 
 export function OrderProgress({order,bar,language='cs',staff=false,serverTime,pickupCode,connected=true}:{order:ProgressOrder;bar?:string;language?:'cs'|'en';staff?:boolean;serverTime?:number;pickupCode?:string;connected?:boolean}){
  const readyForGuest=!staff&&order.status==='ready'
- const label=readyForGuest&&language==='cs'?'Připraveno k vyzvednutí'
+ const label=!staff&&order.status==='paid'&&order.noPayment?(language==='cs'?'Přijato barem':'Received by bar')
+  :readyForGuest&&language==='cs'?'Připraveno k vyzvednutí'
   :language==='cs'?orderStatusLabel(order):order.status==='paid'&&order.noPayment?'In queue':english[order.status]
  return <div className="order-progress" data-stage={order.status}>
   <div className="order-progress-heading">

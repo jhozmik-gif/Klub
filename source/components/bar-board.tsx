@@ -58,15 +58,18 @@ export function BarBoard<T extends Ticket>({orders,delivered,bars,recipes,busy,s
      {section.orders.map(order=>{
       const needsClaim=section.id==='prep'&&onClaim&&!order.assignment
       const assignedElsewhere=section.id==='prep'&&order.assignment&&!order.assignment.mine
+      const bar=bars.find(bar=>bar.id===order.barId)
+      const stockIssue=order.items.filter(line=>!line.done&&bar?.unavailableDrinkIds?.includes(line.drink.id))
       const guides=section.id==='pickup'||!recipes?[]:order.items.flatMap(({drink})=>Object.hasOwn(recipes,drink.id)?[{id:drink.id,name:drink.name,text:recipes[drink.id]}]:[])
       return <motion.article className="panel bar-ticket" key={order.id}
       layout={reduced?false:'position'} layoutId={reduced?undefined:'bar-ticket-'+order.id}
       initial={reduced?false:{opacity:.4,y:12}} animate={{opacity:1,y:0}} transition={{duration:.26,ease:revealEase}}>
-      <OrderProgress order={order} bar={bars.find(bar=>bar.id===order.barId)?.name} staff connected={connected} serverTime={serverTime}/>
+      <OrderProgress order={order} bar={bar?.name} staff connected={connected} serverTime={serverTime}/>
       {order.assignment&&<p className="bar-ticket-assignment" data-mine={order.assignment.mine}><UserRound size={15} aria-hidden="true"/>{section.id==='pickup'?`Připravil/a ${order.assignment.name}`:order.assignment.mine?'Připravujete vy':`Připravuje ${order.assignment.name}`}</p>}
       <ul className="bar-ticket-items">{order.items.map(line=><li key={line.drink.id} className={line.done?'done':''}>
        <strong>{line.quantity}×</strong><span>{line.drink.name}</span>{line.done&&<Check size={16} aria-label="Hotovo"/>}
       </li>)}</ul>
+      {stockIssue.length>0&&<p className="bar-ticket-stock" role="status">Dořešit dostupnost · {stockIssue.map(line=>line.drink.name).join(', ')}</p>}
       {guides.length>0&&<details className="bar-ticket-recipes">
        <summary>Postup přípravy <ChevronDown size={15} aria-hidden="true"/></summary>
        <dl>{guides.map(guide=><div key={guide.id}><dt>{guide.name}</dt><dd>{guide.text}</dd></div>)}</dl>

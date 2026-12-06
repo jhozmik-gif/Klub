@@ -1,5 +1,5 @@
 import {z} from 'zod'
-import {amounts,nextStage,routeBar,isActive,isPreparingOrder,waitTime,stages,starterBarLimit,demoPaymentMethods,preparationGuideMaxLength,type Order} from './domain'
+import {amounts,barCanServe,nextStage,routeBar,isActive,isPreparingOrder,waitTime,stages,starterBarLimit,demoPaymentMethods,preparationGuideMaxLength,type Order} from './domain'
 import {address,rateLimit,sameOrigin} from './rate'
 import {initialDemoForVenue,randomToken,validBetaToken,betaCategories,type BetaRepository,type BetaRole,type DemoState,type DemoEvent} from './beta-types'
 import {betaPortalKeys,betaVenues,defaultBetaVenue,findBetaVenue,type BetaVenue} from './venues'
@@ -12,13 +12,14 @@ const id=z.string().regex(/^[A-Za-z0-9_-]{1,80}$/)
 const link=z.string().regex(/^[a-f0-9]{48}$/)
 const time=z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
 const lines=z.array(z.object({id,quantity:z.number().int().min(1).max(40)})).min(1).max(40)
-const orderInput=z.object({key:z.uuid(),items:lines,tip:z.number().int().min(0).max(100000),promo:z.string().max(40),barId:z.string().max(80),note:z.string().max(200),vip:z.string().max(24),groupId:link.optional(),groupAll:z.boolean().optional()})
+const checkoutScopeInput=z.string().regex(/^[a-f0-9]{32}$/)
+const orderInput=z.object({key:z.uuid(),scope:checkoutScopeInput.optional(),items:lines,tip:z.number().int().min(0).max(100000),promo:z.string().max(40),barId:z.string().max(80),note:z.string().max(200),vip:z.string().max(24),groupId:link.optional(),groupAll:z.boolean().optional()})
 const amountInt=z.number().int().min(0).max(9999999)
 const capacity=z.object({staff:z.number().int().min(1).max(200),limit:z.number().int().min(1).max(300)})
 const venueSettings=z.object({name:z.string().trim().min(2).max(80).optional(),accent:z.string().regex(/^#[0-9a-f]{6}$/i),ico:z.string().regex(/^(\d{8})?$/),dic:z.string().max(20),vat:z.boolean(),happy:z.number().int().min(0).max(100),start:time,end:time})
 const guestActions=new Set(['checkout','pay','cancel','cart','lead','group-create','group-add'])
 const preparationActions=new Set(['transition','claim-order','release-order','batch'])
-const staffActions=new Set([...preparationActions,'bar','stock'])
+const staffActions=new Set([...preparationActions,'bar','stock','bar-stock','pickup-lookup'])
 type Membership={workspace:string;role:Exclude<BetaRole,'owner'>;expires:number}
 type Invite=Membership&{venue?:string}
 type Identity={actor:string;fresh:boolean;workspace:string;role:BetaRole}
@@ -27,7 +28,7 @@ type GroupIndex={workspace:string;expires:number;venue?:string}
 type VisitedShifts=Partial<Record<BetaVenue['slug'],string[]>>
 
 class BetaError extends Error {
- constructor(message:string,readonly status=400,readonly code?:'invalid_pickup_code'|'pickup_age_required'){super(message)}
+ constructor(message:string,readonly status=400,readonly code?:'invalid_pickup_code'|'pickup_age_required'|'checkout_scope_changed'){super(message)}
 }
 
 function session(req:Request){
@@ -50,6 +51,11 @@ function json(req:Request,who:ReturnType<typeof session>,data:unknown,status=200
 
 const scope=(actor:string,venue:string)=>venue===defaultBetaVenue?actor:actor+'-'+venue
 const venueStorage=(actor:string,venue:string)=>'demo-'+scope(actor,venue)
+async function checkoutScope(who:Identity,venue:string){
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['checkout',who.actor,who.workspace,venue])))
+ return Array.from(new Uint8Array(digest,0,16),byte=>byte.toString(16).padStart(2,'0')).join('')
+}
+const checkoutReceipt=(order:Order)=>({id:order.id,noPayment:order.noPayment===true})
 const profileSchema=z.object({app:z.enum(betaPortalKeys),method:z.enum(betaLoginMethods),persona:z.string(),code:z.string().optional()})
 const reviewSchema=z.object({id,rating:z.number().int().min(1).max(5),note:z.string().trim().max(240)})
 
@@ -141,7 +147,8 @@ async function viewState(state:DemoState,who:Identity,view:string){
     items:order.items.map(({drink,quantity,done})=>({drink:{seconds:drink.seconds},quantity,done}))
    }
   }))
-  const recommendation=state.settings.active?routeBar(state.bars,state.orders,[]):undefined
+  const orderableBars=state.bars.filter(bar=>state.menu.some(drink=>barCanServe(bar,drink)))
+  const recommendation=state.settings.active?routeBar(orderableBars,state.orders,[]):undefined
   const recommendedBar=recommendation&&{id:recommendation.bar.id,wait:recommendation.wait}
   return {...stateForMenu(state),orders,barLoads,recommendedBar,serverTime,venueName:name,betaRole:who.role}
  }
@@ -198,7 +205,18 @@ export function createBeta(repository:BetaRepository,pilot?:{identity:PilotIdent
      return answer({profile:await repository.get<MobileProfile>('profile-'+app+'-'+user.actor)})
     }
     if(action==='customer-activity')return answer(await customerActivity(repository,user,pilot))
-    if(action==='state')return answer({...await viewState(await load(),who,url.searchParams.get('view')??'dashboard'),venueSlug:venue.slug})
+    if(action==='checkout-status'){
+     const key=z.uuid().parse(url.searchParams.get('key'))
+     const requestedScope=checkoutScopeInput.parse(url.searchParams.get('scope'))
+     if(requestedScope!==await checkoutScope(who,venue.slug))throw new BetaError('Původní směna nebo účet se změnily.',409,'checkout_scope_changed')
+     const state=await load()
+     const order=state.orders.find(order=>order.id===state.requests[key]&&order.session===who.actor)
+     return answer({order:order?checkoutReceipt(order):null})
+    }
+    if(action==='state'){
+     const view=url.searchParams.get('view')??'dashboard'
+     return answer({...await viewState(await load(),who,view),venueSlug:venue.slug,checkoutScope:view==='menu'?await checkoutScope(who,venue.slug):undefined})
+    }
     if(action==='group'){
      const key=link.parse(url.searchParams.get('id'))
      const group=(await load()).groups?.[key]
@@ -271,6 +289,24 @@ export function createBeta(repository:BetaRepository,pilot?:{identity:PilotIdent
    }
    if(who.role!=='owner'&&!guestActions.has(action)&&!(who.role==='staff'&&staffActions.has(action))){
     throw new BetaError('Tato role nemá oprávnění k úpravě.',403)
+   }
+   if(action==='checkout'&&body?.scope!==undefined&&checkoutScopeInput.parse(body.scope)!==await checkoutScope(who,venue.slug)){
+    throw new BetaError('Původní směna nebo účet se změnily.',409,'checkout_scope_changed')
+   }
+   if(action==='pickup-lookup'){
+    const {code}=z.object({code:z.string().trim().toUpperCase().max(20)}).parse(body)
+    if(!/^[A-F0-9]{10}$/.test(code))throw new BetaError('Výdejní kód nefunguje. Zkontrolujte kód zákazníka a zkuste to znovu.',409,'invalid_pickup_code')
+    const state=await load()
+    let order=state.orders.find(order=>order.pickupToken===code)
+    if(!order){
+     for(const candidate of state.orders.filter(order=>!order.pickupToken&&isActive(order))){
+      if(await legacyCode(who.workspace,candidate)===code){order=candidate;break}
+     }
+    }
+    if(!order)throw new BetaError('Výdejní kód nefunguje. Zkontrolujte kód zákazníka a zkuste to znovu.',409,'invalid_pickup_code')
+    if(order.completedAt!==undefined||order.status==='completed')throw new BetaError('Objednávka už byla vydána.',409)
+    if(order.status!=='ready')throw new BetaError('Objednávka ještě není připravena k výdeji.',409)
+    return answer({id:order.id,code:order.code,barId:order.barId,ageRequired:order.items.some(line=>line.drink.alcohol),items:order.items.map(line=>({name:line.drink.name,quantity:line.quantity}))})
    }
    if(action==='group-create'){
     const groupId=randomToken()
@@ -372,7 +408,7 @@ function mutate(state:DemoState,who:Identity,action:string,body:unknown,staffNam
    const p=orderInput.parse(body)
    const noPayment=Boolean(loadTest)||state.settings.noPayment===true
    const existing=state.requests[p.key]
-   if(existing)return {id:ownOrder(existing).id}
+   if(existing)return checkoutReceipt(ownOrder(existing))
    if(!state.settings.active)throw new BetaError('Podnik nyní nepřijímá objednávky.',409)
    if(state.orders.length>=500||state.orders.filter(isActive).length>=100)throw new BetaError('Testovací směna dosáhla kapacity objednávek.',409)
    if(new Set(p.items.map(i=>i.id)).size!==p.items.length||p.items.reduce((s,i)=>s+i.quantity,0)>40)throw new BetaError('Povoleno je nejvýše 40 nápojů.')
@@ -405,7 +441,7 @@ function mutate(state:DemoState,who:Identity,action:string,body:unknown,staffNam
     if(group)group.claims[p.key]={members,expires:now+5*60000}
     event('checkout',order)
    }
-   return {id:order.id}
+   return checkoutReceipt(order)
   }
   case 'pay':{
    const p=z.object({id,outcome:z.enum(['approve','decline']).default('approve'),method:z.enum(demoPaymentMethods).default('card')}).parse(body)
@@ -509,6 +545,17 @@ function mutate(state:DemoState,who:Identity,action:string,body:unknown,staffNam
    const p=z.object({id,stock:z.boolean()}).parse(body),drink=state.menu.find(d=>d.id===p.id)
    if(!drink)throw new BetaError('Nápoj nenalezen.',404)
    drink.stock=p.stock;audit('Sklad: '+drink.name);return {ok:true}
+  }
+  case 'bar-stock':{
+   const p=z.object({barId:id,id,stock:z.boolean()}).parse(body)
+   const bar=state.bars.find(bar=>bar.id===p.barId),drink=state.menu.find(drink=>drink.id===p.id)
+   if(!bar||!drink)throw new BetaError('Bar nebo nápoj nenalezen.',404)
+   const unavailable=new Set(bar.unavailableDrinkIds)
+   if(p.stock)unavailable.delete(drink.id)
+   else unavailable.add(drink.id)
+   bar.unavailableDrinkIds=[...unavailable]
+   audit(`${bar.name} · ${drink.name} · ${p.stock?'skladem':'vyprodáno'}`)
+   return {ok:true}
   }
   case 'menu':{
    const {preparation,...p}=z.object({id:id.optional(),name:z.string().trim().min(2).max(80),en:z.string().max(180),description:z.string().trim().max(180).optional(),price:amountInt.min(100),unitCost:amountInt.nullable().optional(),category:z.string().refine(c=>betaCategories.includes(c)),ml:z.number().int().min(1).max(10000),seconds:z.number().int().min(1).max(1800),alcohol:z.boolean(),vat:z.union([z.literal(12),z.literal(21)]),allergens:z.array(z.number().int().min(1).max(14)).max(14),preparation:z.string().trim().max(preparationGuideMaxLength).optional()}).parse(body)
