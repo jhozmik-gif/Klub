@@ -15,6 +15,7 @@ export const defaultBetaVenue='eclipse-club-prague'
 export const epicPilotVenue='epic-club-prague'
 export const findBetaVenue=(slug:string)=>betaVenues.find(venue=>venue.slug===slug)
 
+export const inMenuPreview=()=>typeof location!=='undefined'&&new URLSearchParams(location.search).get('preview')==='1'
 export const inPilot=()=>typeof location!=='undefined'&&(location.pathname==='/pilot'||location.pathname.startsWith('/pilot/'))
 export const inOpenBeta=()=>typeof document!=='undefined'&&document.documentElement.dataset.openBeta==='true'
 export const appPath=(path:string)=>(inPilot()?'/pilot':'')+path

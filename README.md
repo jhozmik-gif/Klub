@@ -59,12 +59,13 @@ Sestavení vytvoří Worker `dist/server/index.js`, který obsluhuje stránky, k
 
 - Před odesláním host uvidí rozmezí čekání. Při výpadku má **Čekám na potvrzení**. Aplikace uloží identifikátor pokusu i položky do prohlížeče, po návratu ve stejné relaci nejdřív ověří přijetí a používá stejný identifikátor při opakování. Přijatou objednávku znovu nevytvoří. Po překročení odhadu zůstane bar v panelu s informací **Bar má zpoždění**.
 - Obsluha otevře **Výdej přes QR** rovnou z fronty. Kamera nebo ruční kód najde připravenou objednávku ve stejné provozovně. Zobrazí bar a položky, u alkoholu vyžádá ověření věku. Výdej dokončí samostatné potvrzení.
-- V **Dostupnosti nápojů** vyberte bar a jedním klepnutím změňte sklad položky. Nová objednávka hledá bar, který zvládne všechny položky. Již přijaté lístky zůstávají na původním baru a upozorní na problém se zásobou.
-- **Přehled podniku** ukazuje stav příjmu a vyprodané položky po barech, přístup obsluhy a stav postupů přípravy. V soukromém pilotu ukazuje jména účtů s povoleným přístupem k baru. Ve veřejné betě ukazuje obsluhu, která se připojila přes platnou pozvánku, a vede k pozvánkám do směny.
+- Na baru otevřete **Další → Dostupnost nápojů**, vyberte bar a označte nápoj. Nová objednávka hledá bar, který zvládne všechny položky. Stávající lístek zůstane na původním baru a přesune se nahoru do **K dořešení**. Stejné menu **Další** obsahuje zvuk, vytížení, společnou přípravu a pokyny pro práci ve dvou.
+- Obsluha převezme řešení nebo ho předá kolegovi. Po doplnění zásoby tlačítko **Vyřešeno** vrátí lístek do předchozí fáze. U objednávky bez platby může obsluha zrušit celý lístek a uvést důvod pro hosta. Případnou simulovanou platbu vrací majitel v transakcích. Host vidí výpadek a výsledek v detailu a historii. Během řešení se jeho odpočet nezobrazuje.
+- V **Přehled podniku → Příprava směny** majitel zkontroluje příjem po barech, přístup obsluhy a nastavení postupů. Sekce **Zákaznický QR kód** umožňuje označit vstup, stůl nebo bar, otevřít zákaznický náhled bez objednávání a stáhnout QR kód. Ve veřejné betě QR připojí hosty ke sdílené směně na osm hodin. V soukromém pilotu se host řídí přístupem k pilotnímu webu.
 
 ### Zkouška na telefonech v EPIC Prague
 
-1. Majitel otevře přehled a přes **QR kódy** připraví vstup do zákaznického menu. Pro sdílenou betu dá obsluze pozvánku do stejné směny. V neveřejném pilotu použije každý člen obsluhy schválený e-mail.
+1. Majitel otevře přehled a přes **Příprava směny → Zákaznický QR kód** připraví vstup do zákaznického menu. Pro sdílenou betu dá obsluze pozvánku do stejné směny. V neveřejném pilotu použije každý člen obsluhy schválený e-mail.
 2. Několik hostů poprvé naskenuje QR kód a odešle různé objednávky bez platby. Zaznamenejte čas od skenu do odeslání, bar a počáteční odhad. Host má stav a bar v připnutém panelu. Soukromý kód je v detailu a po připravení přímo v panelu.
 3. Dva barmani otevřou **Frontu**, porovnají **Moje rozpracované** a **Další na řadě** a jednou předají rozpracovanou objednávku přes **Předání kolegovi**. Ověřte, že převzetí, dokončení a výdej jsou vidět u správné objednávky. Při výdeji zadejte kód hosta.
 4. Během čekání jeden host vypne Wi‑Fi i mobilní data. Další zamkne telefon. Po návratu připojení nebo do aplikace zkontrolujte aktuální stav a stejný výdejní kód. Při výpadku otevřená aplikace ukazuje poslední známý stav a odpočet se pozastaví.
@@ -182,6 +183,7 @@ Backend zapisuje data směny pod klíčem odvozeným z relace hostitele a podnik
 | `GET /api/demo/state?venue=epic-club-prague&view=dashboard` | Stav směny dostupný hostiteli |
 | `POST /api/demo/invite`, `join`, `shift-payment-mode` | Vytvoření pozvánky, připojení účastníka a změna platebního režimu hostitelem |
 | `POST /api/demo/checkout`, `transition`, `claim-order`, `release-order` | Vytvoření objednávky a změny během přípravy a výdeje |
+| `POST /api/demo/order-issue` | Převzetí, předání, vyřešení nebo zrušení lístku s nedostupným nápojem |
 | `GET /api/demo/customer-activity`, `POST /api/demo/review` | Historie, body a hodnocení hosta |
 
 Zápisy přijímají JSON ze stejného původu a používají relaci prohlížeče v cookie `nq_demo`. Parametr `venue` vybírá provozovnu. Přesná těla požadavků pro objednávku, změnu stavu a výdej ukazuje `scripts/epic-shift.mjs`. Základní dokumenty webu mají vlastní stránky `/podminky`, `/soukromi`, `/cookies` a `/vraceni-plateb`.

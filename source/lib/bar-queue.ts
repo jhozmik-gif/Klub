@@ -1,7 +1,7 @@
 import {compareBarQueue,isBarOpen,isPreparingOrder,orderPaidAt,ordersInLastHour,waitTime,type Bar,type Order} from './domain'
 
 export type OrderEta={estimatedReadyAt:number;calculatedAt:number}
-export const isPastOrderEstimate=(order:{status:Order['status'];estimate?:OrderEta},now:number)=>isPreparingOrder(order)&&!!order.estimate&&order.estimate.estimatedReadyAt<=now
+export const isPastOrderEstimate=(order:{status:Order['status'];issue?:Order['issue'];estimate?:OrderEta},now:number)=>order.issue?.status!=='open'&&isPreparingOrder(order)&&!!order.estimate&&order.estimate.estimatedReadyAt<=now
 export type BarLoad={barId:string;queued:number;waitSeconds:number;load:number;status:'open'|'full'|'closed'}
 export type BarAssignment={name:string;mine:boolean;canRelease:boolean}
 export type DeliveredTicket={id:string;code:string;barId:string;completedAt:number;servedBy?:string;items:{drinkId:string;name:string;quantity:number}[]}
@@ -56,7 +56,7 @@ function estimateBar(bar:Bar,orders:Order[],active:boolean,now:number,estimates:
   const progressAt=Math.max(orderPaidAt(order),order.prepProgressAt??order.updated)
   const slot=firstFreeSlot(scheduledSlots)
   // Keep the ETA anchored to payment or actual prep, even while the screen polls.
-  const estimatedReadyAt=underway?progressAt+work*1000:Math.max(orderPaidAt(order),scheduledSlots[slot])+work*1000
+  const estimatedReadyAt=underway?progressAt+work*1000:Math.max(orderPaidAt(order),order.issue?.resolvedAt??0,scheduledSlots[slot])+work*1000
   scheduledSlots[slot]=Math.max(scheduledSlots[slot],estimatedReadyAt)
   estimates.set(order.id,{estimatedReadyAt,calculatedAt:now})
 

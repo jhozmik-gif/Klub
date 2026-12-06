@@ -1,12 +1,13 @@
 import {useState} from 'react'
 import {LayoutGroup,motion,useReducedMotion} from 'framer-motion'
-import {Check,ChevronDown,ClipboardList,UserRound} from 'lucide-react'
+import {Check,ChevronDown,ClipboardList,TriangleAlert,UserRound} from 'lucide-react'
 import {orderPaidAt,type Bar,type Order,type Stage} from '../lib/domain'
 import {barQueueSection,barQueueSections,type BarAssignment,type DeliveredTicket,type OrderEta} from '../lib/bar-queue'
 import {OrderProgress} from './order-progress'
 import {OrderSignal,revealEase} from './visual-motion'
 
-type Ticket=Pick<Order,'id'|'status'|'code'|'barId'|'vip'|'note'|'items'|'readyAt'|'paidAt'|'created'|'noPayment'>&{estimate?:OrderEta;assignment?:BarAssignment}
+type Ticket=Pick<Order,'id'|'status'|'code'|'barId'|'vip'|'note'|'items'|'readyAt'|'paidAt'|'created'|'noPayment'|'issue'>&{issueCanResolve?:boolean;estimate?:OrderEta;assignment?:BarAssignment}
+export type IssueStep='claim'|'handoff'|'resolve'|'cancel'
 const labels:Partial<Record<Stage,string>>={paid:'Přijmout objednávku',accepted:'Začít přípravu',preparing:'Označit jako hotové',ready:'Ověřit a vydat'}
 const sortLabels={prep:'Nejbližší termín nahoře',new:'VIP a pořadí příchodu do fronty',pickup:'Nejdéle čekající nahoře'}
 const paidTime=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',hour:'2-digit',minute:'2-digit'})
@@ -14,23 +15,29 @@ const servedTime=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',dateS
 const historyPageSize=20
 type QueueFilter='all'|'mine'|'next'|'delivered'|(typeof barQueueSections)[number]['id']
 
-export function BarBoard<T extends Ticket>({orders,delivered,bars,recipes,busy,serverTime,onAdvance,onClaim,onRelease,connected=true,compact=false}:{orders:T[];delivered:DeliveredTicket[];bars:Bar[];recipes?:Record<string,string>;busy:boolean;serverTime?:number;onAdvance:(order:T)=>void;onClaim?:(order:T)=>void;onRelease?:(order:T)=>void;connected?:boolean;compact?:boolean}){
+export function BarBoard<T extends Ticket>({orders,delivered,bars,recipes,busy,serverTime,onAdvance,onClaim,onRelease,onIssue,connected=true,compact=false}:{orders:T[];delivered:DeliveredTicket[];bars:Bar[];recipes?:Record<string,string>;busy:boolean;serverTime?:number;onAdvance:(order:T)=>void;onClaim?:(order:T)=>void;onRelease?:(order:T)=>void;onIssue?:(order:T,step:IssueStep,reason?:string)=>Promise<boolean>;connected?:boolean;compact?:boolean}){
  const reduced=useReducedMotion()
  const [filter,setFilter]=useState<QueueFilter>('all')
  const [historyLimit,setHistoryLimit]=useState(historyPageSize)
+ const issues=orders.filter(order=>order.issue?.status==='open').sort((a,b)=>a.created-b.created)
  const sections=barQueueSections.map(section=>{
-  const tickets=orders.filter(order=>barQueueSection(order.status)===section.id)
+  const tickets=orders.filter(order=>order.issue?.status!=='open'&&barQueueSection(order.status)===section.id)
   if(section.id==='prep')tickets.sort((a,b)=>Number(!!b.assignment?.mine)-Number(!!a.assignment?.mine))
   return {...section,orders:tickets}
  })
  const prep=sections[0].orders,newOrders=sections[1].orders
  const mine=prep.filter(order=>order.assignment?.mine)
  const next=prep.find(order=>!order.assignment)??newOrders[0]
- const filters=[{id:'all',label:'Vše',count:orders.length},...sections.map(section=>({id:section.id,label:section.label,count:section.orders.length})),{id:'delivered',label:'Vydané',count:delivered.length}] as const
+ const filters=[{id:'all',label:'Vše',count:orders.length-issues.length},...sections.map(section=>({id:section.id,label:section.label,count:section.orders.length})),{id:'delivered',label:'Vydané',count:delivered.length}] as const
  const shown=filter==='mine'?[{...sections[0],label:'Moje rozpracované',orders:mine}]
   :filter==='next'&&next?sections.filter(section=>section.id===barQueueSection(next.status)).map(section=>({...section,label:'Další na řadě',orders:[next]}))
   :filter==='all'?sections.filter(section=>!compact||section.orders.length):sections.filter(section=>section.id===filter)
  return <section className="bar-board" aria-label="Fronta objednávek">
+  {issues.length>0&&<section className="bar-board-stage bar-issue-lane" aria-labelledby="bar-issue-title">
+   <header className="bar-board-stage-heading"><div><h2 id="bar-issue-title"><TriangleAlert size={18} aria-hidden="true"/> K dořešení</h2><p>Objednávky s nedostupným nápojem</p></div><strong>{issues.length}</strong></header>
+   <div className="bar-board-list">{issues.map(order=><IssueTicket key={order.id} order={order} bar={bars.find(bar=>bar.id===order.barId)?.name}
+    busy={busy} connected={connected} onIssue={onIssue}/>)}</div>
+  </section>}
   {onClaim&&<div className="bar-priorities" aria-label="Rychlý výběr objednávek" role="group">
    <button type="button" aria-pressed={filter==='mine'} onClick={()=>setFilter(filter==='mine'?'all':'mine')}><span>Moje rozpracované</span><strong>{mine.length}</strong></button>
    <button type="button" aria-pressed={filter==='next'} onClick={()=>setFilter(filter==='next'?'all':'next')}><span>Další na řadě</span><strong>{next?'#'+next.code:'Volno'}</strong></button>
@@ -59,7 +66,6 @@ export function BarBoard<T extends Ticket>({orders,delivered,bars,recipes,busy,s
       const needsClaim=section.id==='prep'&&onClaim&&!order.assignment
       const assignedElsewhere=section.id==='prep'&&order.assignment&&!order.assignment.mine
       const bar=bars.find(bar=>bar.id===order.barId)
-      const stockIssue=order.items.filter(line=>!line.done&&bar?.unavailableDrinkIds?.includes(line.drink.id))
       const guides=section.id==='pickup'||!recipes?[]:order.items.flatMap(({drink})=>Object.hasOwn(recipes,drink.id)?[{id:drink.id,name:drink.name,text:recipes[drink.id]}]:[])
       return <motion.article className="panel bar-ticket" key={order.id}
       layout={reduced?false:'position'} layoutId={reduced?undefined:'bar-ticket-'+order.id}
@@ -69,7 +75,6 @@ export function BarBoard<T extends Ticket>({orders,delivered,bars,recipes,busy,s
       <ul className="bar-ticket-items">{order.items.map(line=><li key={line.drink.id} className={line.done?'done':''}>
        <strong>{line.quantity}×</strong><span>{line.drink.name}</span>{line.done&&<Check size={16} aria-label="Hotovo"/>}
       </li>)}</ul>
-      {stockIssue.length>0&&<p className="bar-ticket-stock" role="status">Dořešit dostupnost · {stockIssue.map(line=>line.drink.name).join(', ')}</p>}
       {guides.length>0&&<details className="bar-ticket-recipes">
        <summary>Postup přípravy <ChevronDown size={15} aria-hidden="true"/></summary>
        <dl>{guides.map(guide=><div key={guide.id}><dt>{guide.name}</dt><dd>{guide.text}</dd></div>)}</dl>
@@ -88,4 +93,36 @@ export function BarBoard<T extends Ticket>({orders,delivered,bars,recipes,busy,s
    </section>)}</div>
   </LayoutGroup>}
  </section>
+}
+
+function IssueTicket<T extends Ticket>({order,bar,busy,connected,onIssue}:{order:T;bar?:string;busy:boolean;connected:boolean;onIssue?:(order:T,step:IssueStep,reason?:string)=>Promise<boolean>}){
+ const reduced=useReducedMotion()
+ const [cancelling,setCancelling]=useState(false)
+ const mine=order.assignment?.mine===true
+ const acknowledged=order.issue?.acknowledged===true
+ const mayClaim=!order.assignment||(mine&&!acknowledged)
+ return <motion.article className="panel bar-ticket bar-issue-ticket" initial={reduced?false:{opacity:.4,y:8}} animate={{opacity:1,y:0}} transition={{duration:.24,ease:revealEase}}>
+  <OrderProgress order={order} bar={bar} staff connected={connected}/>
+  <ul className="bar-ticket-items">{order.items.map(({drink,quantity,done})=><li key={drink.id} className={done?'done':''}>
+   <strong>{quantity}×</strong><span>{drink.name}</span>{done&&<Check size={16} aria-label="Hotovo"/>}
+  </li>)}</ul>
+  {order.note&&<p className="bar-ticket-note">{order.note}</p>}
+  {order.assignment&&<p className="bar-ticket-assignment" data-mine={mine}><UserRound size={15} aria-hidden="true"/>{mine?'Máte přiděleno vy':'Přiděleno · '+order.assignment.name}</p>}
+  {onIssue&&<div className="bar-ticket-actions">
+   {mayClaim&&<button type="button" className="button primary compact" disabled={busy} onClick={()=>void onIssue(order,'claim')}>Převzít řešení</button>}
+   {mine&&acknowledged&&<button type="button" className="button primary compact" disabled={busy||!order.issueCanResolve} onClick={()=>void onIssue(order,'resolve')}>Vyřešeno</button>}
+   {order.assignment?.canRelease&&<button type="button" className="button secondary compact" disabled={busy} onClick={()=>void onIssue(order,'handoff')}>Předat kolegovi</button>}
+   {mine&&acknowledged&&order.noPayment&&<button type="button" className="button secondary compact pilot-danger" disabled={busy} aria-expanded={cancelling} onClick={()=>setCancelling(!cancelling)}>Zrušit objednávku</button>}
+  </div>}
+  {mine&&acknowledged&&!order.issueCanResolve&&<small>Objednávka se vrátí do fronty, až obnovíte dostupnost a potvrdíte vyřešení.</small>}
+  {mine&&acknowledged&&!order.noPayment&&<small>Simulovanou platbu může vrátit majitel v transakcích.</small>}
+  {mine&&acknowledged&&cancelling&&onIssue&&<form className="formGrid" onSubmit={async event=>{
+   event.preventDefault()
+   const reason=String(new FormData(event.currentTarget).get('reason')??'').trim()
+   if(await onIssue(order,'cancel',reason))setCancelling(false)
+  }}>
+   <label>Důvod zrušení pro hosta<textarea name="reason" required minLength={3} maxLength={200} rows={2}/></label>
+   <button className="button secondary compact pilot-danger" disabled={busy}>Potvrdit zrušení</button>
+  </form>}
+ </motion.article>
 }

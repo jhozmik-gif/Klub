@@ -23,19 +23,19 @@ import {amounts,barCanServe,batching,czk,isActive,isBarOpen,routeBar,orderPaidAt
 import {dateInPrague,reportPeriod} from '@/lib/report-period'
 import {categories,descriptions,venueName,venueSlug} from '@/lib/seed'
 import type {DemoState} from '@/lib/beta-types'
-import {appPath,betaApi,betaPortals,betaVenuePaths,defaultBetaVenue,findBetaVenue,inOpenBeta,inPilot,realVenueIdentity} from '@/lib/venues'
+import {appPath,betaApi,betaPortals,betaVenuePaths,defaultBetaVenue,findBetaVenue,inMenuPreview,inOpenBeta,inPilot,realVenueIdentity} from '@/lib/venues'
 import {VenueMark} from './venue-identity'
 import {ReviewStars} from './mobile-orders'
 import {BarAvailability,barLoadLabel} from './bar-wait'
 import {OrderProgress} from './order-progress'
 import {useCheckout} from './use-checkout'
 import {compareBarTickets,isPastOrderEstimate,type BarAssignment,type BarLoad,type DeliveredTicket,type OrderEta} from '@/lib/bar-queue'
-import {BarBoard} from './bar-board'
+import {BarBoard,type IssueStep} from './bar-board'
 import {OpsDrawer} from './ops-drawer'
 import {MaskedTitle,OrderSignal,WaveBackdrop,revealEase} from './visual-motion'
 
 type ReviewSummary={count:number;average:number}
-type VisibleOrder=Omit<Order,'session'>&{mine:boolean;preparedBy?:string;pickup?:string;demoSeedCode?:string;estimate?:OrderEta;assignment?:BarAssignment}
+type VisibleOrder=Omit<Order,'session'>&{mine:boolean;preparedBy?:string;pickup?:string;demoSeedCode?:string;estimate?:OrderEta;assignment?:BarAssignment;issueCanResolve?:boolean;issueOpen?:boolean;issueHandler?:string}
 type Data=Omit<DemoState,'orders'|'settings'|'pilotShift'|'preparation'>&{pilotShift?:PilotShiftSummary;preparation?:{enabled:boolean;recipes:Record<string,string>};orders:VisibleOrder[];delivered?:DeliveredTicket[];serverTime?:number;checkoutScope?:string;recommendedBar?:{id:string;wait:number};barLoads?:BarLoad[];reviewSummary?:ReviewSummary;venueName?:string;venueSlug?:string;venueId?:string;schedule?:{id:string;name:string;starts_at:string;ends_at:string|null}[];betaRole?:'owner'|'guest'|'staff';branding?:{name?:string;logo:string;accent:string;ico:string;dic:string;vat:boolean};venues?:{id:string;name:string}[];settings:DemoState['settings']&{fixed?:number;trial?:string}}
 type ActionFailure={message:string;code?:string}
 const full=(data:Data)=>data.orders.map(order=>({...order,session:''}))
@@ -82,7 +82,7 @@ function useDemo(venue:string,view:string,betaVenue:string){
     async function boot(){
       if(!venue){
         const url=new URL(location.href),invite=url.searchParams.get('invite'),group=url.searchParams.get('group')
-        if(invite||group){
+        if(!inMenuPreview()&&(invite||group)){
           try{
             const method=invite?'join':'group-join'
             const response=await fetch(betaApi(method,betaVenue),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:invite??group})})
@@ -171,6 +171,8 @@ export function Operations({view,initialVenue='',betaVenue=defaultBetaVenue,embe
 }
 function Customer({data,action,refresh,busy,venue,connected}:{data:Data;action:Action;refresh:()=>Promise<void>;busy:boolean;venue:string;connected:boolean}){
   const reduced=useReducedMotion()
+  const preview=inMenuPreview()
+  const [point,setPoint]=useState('')
   const slugPath=betaVenuePaths(venue).customer
   const listing=findBetaVenue(venue)
   const identity=listing?realVenueIdentity[listing.slug]:undefined
@@ -195,9 +197,11 @@ function Customer({data,action,refresh,busy,venue,connected}:{data:Data;action:A
     }
     void refresh()
   }
-  const submission=useCheckout({storageKey:cartKey+'-pending',scope:data.checkoutScope,venue,connected,onConfirmed:confirmCheckout})
+  const submission=useCheckout({storageKey:cartKey+'-pending',scope:preview?undefined:data.checkoutScope,venue,connected,onConfirmed:confirmCheckout})
   useEffect(()=>{
     const query=new URLSearchParams(location.search)
+    setPoint((query.get('point')??'').trim().slice(0,70))
+    if(preview)return
     try{
       setCart(JSON.parse(localStorage.getItem(cartKey)||'{}'))
       setOrderId(query.get('order')??localStorage.getItem(orderKey)??'')
@@ -205,11 +209,12 @@ function Customer({data,action,refresh,busy,venue,connected}:{data:Data;action:A
     }catch{}
     setGroup(query.get('group')||'')
     if('serviceWorker'in navigator)void navigator.serviceWorker.register('/sw.js').catch(()=>{})
-  },[cartKey,orderKey])
+  },[cartKey,orderKey,preview])
   useEffect(()=>{if(!group)return;const get=async()=>{if(document.hidden)return;try{const res=await fetch(betaApi('group',venue,{id:group}),{cache:'no-store'});if(res.ok){const g=await res.json();setGroupMine(g.mine);setGroupShared(g.shared);setHost(g.host)}}catch{}};void get();const timer=setInterval(get,1500);return()=>clearInterval(timer)},[group,venue])
   const order=data.orders.find(o=>o.id===orderId&&o.mine)
-  const activeOrders=data.orders.filter(order=>order.mine&&(order.status==='pending_payment'||isActive({...order,session:''})))
+  const activeOrders=preview?[]:data.orders.filter(order=>order.mine&&(order.status==='pending_payment'||isActive({...order,session:''})))
   const activeOrder=activeOrders.find(active=>active.id===orderId)??activeOrders.reduce<VisibleOrder|undefined>((latest,current)=>!latest||current.created>latest.created?current:latest,undefined)
+    ??(order?.issue?.status==='cancelled'?order:undefined)
   useEffect(()=>{if(order?.status!=='ready'||ready.current.has(order.id))return;ready.current.add(order.id);if(audio.current)chime(audio.current);if('Notification'in window&&Notification.permission==='granted')void navigator.serviceWorker.ready.then(worker=>worker.showNotification('NOQUEUE · Objednávka je připravena',{body:'#'+order.code,tag:order.id,data:{path:slugPath+'?order='+order.id}})).catch(()=>{})},[order,slugPath])
   const source=group?(all?groupShared.reduce<Record<string,number>>((acc,row)=>{for(const [id,q] of Object.entries(row))acc[id]=(acc[id]||0)+q;return acc},{}):groupMine):cart
   const lines=Object.entries(source).flatMap(([id,quantity])=>{const drink=data.menu.find(d=>d.id===id);return drink&&quantity>0?[{drink,quantity}]:[]})
@@ -254,7 +259,7 @@ function Customer({data,action,refresh,busy,venue,connected}:{data:Data;action:A
     if(group){setGroupMine({});setAll(false)}
     else{setCart({});localStorage.removeItem(cartKey)}
   }
-  const history=data.orders.filter(o=>o.mine&&o.status!=='pending_payment')
+  const history=preview?[]:data.orders.filter(o=>o.mine&&o.status!=='pending_payment')
   const itemCount=lines.reduce((sum,line)=>sum+line.quantity,0)
   const pendingCheckout=submission.pending&&<section className="checkout-pending" aria-label={t('Odeslání objednávky','Order submission')}>
     <p role="status"><strong>{submission.sending?t('Odesílám objednávku…','Sending order…'):t('Čekám na potvrzení','Waiting for confirmation')}</strong></p>
@@ -264,33 +269,38 @@ function Customer({data,action,refresh,busy,venue,connected}:{data:Data;action:A
       :<button className="button secondary compact" type="button" disabled={submission.sending||!connected} onClick={submission.retry}>{t('Ověřit a zkusit znovu','Check and retry')}</button>}
   </section>
   return <main className="shell opsMain menuMain">
+    {preview&&<p className="menu-preview-label" role="status">{t('Zákaznický náhled · bez objednávání','Guest preview · ordering disabled')}</p>}
     <header className={'menuBanner venue-cover '+(listing?.image??'')}>
       <WaveBackdrop/>
       <div className="menu-identity">
         {listing&&<VenueMark venue={listing}/>}
         <div><h1><MaskedTitle>{data.venueName??venueName}</MaskedTitle></h1>
-          {identity&&<a href={identity.website} target="_blank" rel="noopener noreferrer" className="menu-venue-address" aria-label={identity.address+' · '+t('Oficiální web klubu','Official club website')}><MapPin size={14} aria-hidden="true"/>{identity.address}</a>}
+          {point&&<small className="menu-venue-point"><MapPin size={14} aria-hidden="true"/>{point}</small>}
         </div>
       </div>
-      <div className="menu-banner-actions">
-        <button type="button" className="button secondary compact" onClick={()=>setLang(lang==='cs'?'en':'cs')}>{lang==='cs'?'English':'Čeština'}</button>
-        {(!inPilot()||history.length>0)&&<button type="button" className="button secondary compact" onClick={()=>setScreen('history')}>{inPilot()?t('Zopakovat objednávku','Order again'):t('Objednávky','Orders')}</button>}
-      </div>
+      <details className="menu-more">
+        <summary>{t('Další','More')} <ChevronDown size={15} aria-hidden="true"/></summary>
+        <div className="menu-more-content">
+          {identity&&<a href={identity.website} target="_blank" rel="noopener noreferrer" className="menu-venue-address" aria-label={identity.address+' · '+t('Oficiální web klubu','Official club website')}><MapPin size={14} aria-hidden="true"/>{identity.address}</a>}
+          {!!data.reviewSummary?.count&&<small className="menu-review-summary"><Star size={14} aria-hidden="true"/> {t('Testovací hodnocení','Demo ratings')} {data.reviewSummary.average.toLocaleString(lang==='en'?'en':'cs',{maximumFractionDigits:1})} / 5 ({data.reviewSummary.count})</small>}
+          <button type="button" className="button secondary compact" onClick={()=>setLang(lang==='cs'?'en':'cs')}>{lang==='cs'?'English':'Čeština'}</button>
+          {!preview&&(!inPilot()||history.length>0)&&<button type="button" className="button secondary compact" onClick={()=>setScreen('history')}>{t('Objednávky','Orders')}</button>}
+        </div>
+      </details>
     </header>
-    {screen!=='cart'&&pendingCheckout}
-    {!submission.pending&&submission.issue&&screen!=='cart'&&<p className="notice" role="alert">{submission.issue.message}</p>}
-    {activeOrder?<section className="customer-order-strip" aria-label={t('Aktivní objednávka','Active order')}>
+    {!preview&&screen!=='cart'&&pendingCheckout}
+    {!preview&&!submission.pending&&submission.issue&&screen!=='cart'&&<p className="notice" role="alert">{submission.issue.message}</p>}
+    {activeOrder?<section className="customer-order-strip" aria-label={t('Stav objednávky','Order status')}>
       <OrderProgress order={activeOrder} bar={data.bars.find(bar=>bar.id===activeOrder.barId)?.name} pickupCode={activeOrder.pickup} connected={connected} language={lang}/>
       {!connected&&<small role="status">{t('Zobrazen poslední známý stav.','Showing the last known status.')}</small>}
       <button type="button" className="button secondary compact" onClick={()=>{setOrderId(activeOrder.id);setScreen('order')}}>{t('Detail objednávky','Order details')}<ArrowRight size={15} aria-hidden="true"/></button>
     </section>:data.settings.active&&<div className="menu-recommendation">
       <Clock3 size={17} aria-hidden="true"/>
-      <span>{connected&&recommendation?.bar?<>{t('Doporučený bar','Recommended bar')} <strong>{recommendation.bar.name}</strong></>:connected?t('Bary teď nemají volnou kapacitu.','No bars have capacity right now.'):t('Čekání se právě neaktualizuje.','Waiting times are temporarily unavailable.')}</span>
-      {connected&&recommendation?.bar&&<strong className="menu-recommendation-time">{t('Odhad','Est.')} {waitRange(recommendation.wait)}</strong>}
+      <span>{connected&&recommendation?.bar?<strong>{recommendation.bar.name}</strong>:connected?t('Bary teď nemají volnou kapacitu.','No bars have capacity right now.'):t('Čekání se právě neaktualizuje.','Waiting times are temporarily unavailable.')}</span>
+      {connected&&recommendation?.bar&&<strong className="menu-recommendation-time">{t('Odhad čekání','Est. wait')} {waitRange(recommendation.wait)}</strong>}
     </div>}
-    {!!data.reviewSummary?.count&&<small className="menu-review-summary"><Star size={14} aria-hidden="true"/> {t('Testovací hodnocení','Demo ratings')} {data.reviewSummary.average.toLocaleString(lang==='en'?'en':'cs',{maximumFractionDigits:1})} / 5 ({data.reviewSummary.count})</small>}
     {!data.settings.active&&<p className="notice">{t('Příjem objednávek je pozastaven.','Ordering is paused.')}</p>}
-    <div className="row menuTools"><label className="search"><Search size={17}/><input aria-label={t('Vyhledat nápoj','Search drinks')} placeholder={t('Vyhledat nápoj','Search drinks')} value={filter} onChange={e=>setFilter(e.target.value)}/></label>{!inPilot()&&<button className="button secondary compact" onClick={()=>setScreen('group')}><Users size={15}/> {t('Skupina','Group')}</button>}</div>
+    <div className="row menuTools"><label className="search"><Search size={17}/><input aria-label={t('Vyhledat nápoj','Search drinks')} placeholder={t('Vyhledat nápoj','Search drinks')} value={filter} onChange={e=>setFilter(e.target.value)}/></label>{!preview&&!inPilot()&&<button className="button secondary compact" onClick={()=>setScreen('group')}><Users size={15}/> {t('Skupina','Group')}</button>}</div>
     <div className="tabs"><button className={!cat?'active':''} onClick={()=>setCat('')}>{t('Vše','All')}</button>{categories.map((c,i)=><button className={cat===c?'active':''} key={c} onClick={()=>setCat(c)}>{lang==='en'?['Signature','Classic cocktails','Spirits','Beer & wine','Alcohol-free','VIP Bottle Service'][i]:c}</button>)}</div>
     <div className="menuGrid">{selected.map((drink,index)=>{
       const photo=drinkPhotos[drink.id]??categoryPhotos[drink.category]??0
@@ -305,9 +315,9 @@ function Customer({data,action,refresh,busy,venue,connected}:{data:Data;action:A
           <small>{drink.ml} ml{drink.alcohol?' · 18+':''}{drink.allergens.length?' · '+t('Alergeny','Allergens')+' '+drink.allergens.join(', '):''}</small>
           <div className="menuCardActions">
             <strong>{czk(drink.price)}</strong>
-            {available?<button type="button" className="iconButton" disabled={busy||!!submission.pending} aria-label={t('Přidat ','Add ')+drink.name} onClick={()=>void add(drink.id,1)}>
+            {!preview&&available?<button type="button" className="iconButton" disabled={busy||!!submission.pending} aria-label={t('Přidat ','Add ')+drink.name} onClick={()=>void add(drink.id,1)}>
               {quantity?<span className="motion-value" key={quantity}>{quantity}</span>:<Plus size={18}/>}
-            </button>:<small>{t('Teď nedostupné','Currently unavailable')}</small>}
+            </button>:!available&&<small>{t('Teď nedostupné','Currently unavailable')}</small>}
           </div>
         </div>
       </motion.article>
@@ -332,7 +342,7 @@ function Customer({data,action,refresh,busy,venue,connected}:{data:Data;action:A
         </fieldset>
         <button className="button primary" disabled={busy} onClick={()=>void simulate('approve')}>{t('Simulovat platbu','Simulate payment')} · {czk(order.total)}</button>
         <div className="row betaActions"><button className="button secondary compact" disabled={busy} onClick={()=>void simulate('decline')}>{t('Simulovat zamítnutí','Simulate a decline')}</button><button className="button secondary compact" disabled={busy} onClick={async()=>{if(await action('cancel',{id:order.id})){setPaymentMessage('');setScreen('cart')}}}>{t('Zrušit platbu','Cancel payment')}</button></div>
-        {paymentMessage&&<p className="notice" role="alert">{paymentMessage}</p>}</>:order.pickup&&<><Qr value={order.pickup}/>{order.status!=='ready'&&<p>{t('Soukromý výdejní kód','Private pickup code')} <strong>{order.pickup}</strong></p>}</>}
+        {paymentMessage&&<p className="notice" role="alert">{paymentMessage}</p>}</>:order.pickup&&order.issue?.status!=='open'&&<><Qr value={order.pickup}/>{order.status!=='ready'&&<p>{t('Soukromý výdejní kód','Private pickup code')} <strong>{order.pickup}</strong></p>}</>}
         {order.demoPaymentMethod&&<p className="demoPaymentHint">{t('Testovací platba','Demo payment')} · {t(paymentMethods[order.demoPaymentMethod].cs,paymentMethods[order.demoPaymentMethod].en)}</p>}
         {order.refund&&<p>{t('Testovací refundace','Test refund')} {czk(order.refund)}</p>}
         {isActive({...order,session:''})&&<button className="button secondary compact" onClick={async()=>{audio.current??=new AudioContext();await audio.current.resume();chime(audio.current);if('Notification'in window)await Notification.requestPermission()}}><Volume2 size={15}/> {t('Povolit upozornění','Enable notifications')}</button>}
@@ -348,7 +358,7 @@ function Customer({data,action,refresh,busy,venue,connected}:{data:Data;action:A
   </main>
 }
 function Bartender({data,action,busy,connected}:{data:Data;action:Action;busy:boolean;connected:boolean}){
-  const [barId,setBar]=useState(''),[stockBarId,setStockBar]=useState(''),[stock,setStock]=useState(false)
+  const [barId,setBar]=useState(''),[stockBarId,setStockBar]=useState('')
   const [verify,setVerify]=useState<PickupTicket|'scan'>()
   const [confirmation,setConfirmation]=useState<{order:string;message:string}>()
   const audio=useRef<AudioContext|null>(null),known=useRef<Set<string>|null>(null)
@@ -363,7 +373,7 @@ function Bartender({data,action,busy,connected}:{data:Data;action:Action;busy:bo
   const queue=data.orders.filter(order=>(!bar||order.barId===bar.id)&&isActive({...order,session:''}))
   if(data.serverTime===undefined)queue.reverse().sort(compareBarTickets)
   const delivered=(data.delivered??[]).filter(order=>!bar||order.barId===bar.id)
-  const batches=bar?batching(full(data).filter(order=>!order.assignment||order.assignment.mine),bar.id):[]
+  const batches=bar?batching(full(data).filter(order=>order.issue?.status!=='open'&&(!order.assignment||order.assignment.mine)),bar.id):[]
 
   async function advance(order:VisibleOrder){
     if(order.status==='ready'){
@@ -376,52 +386,72 @@ function Bartender({data,action,busy,connected}:{data:Data;action:Action;busy:bo
     }
   }
 
+  async function handleIssue(order:VisibleOrder,step:IssueStep,reason?:string){
+    const changed=await action('order-issue',{id:order.id,step,reason})
+    if(!changed)return false
+    const messages={claim:'Řešení převzato',handoff:'Uvolněno pro kolegu',resolve:'Vyřešeno · vráceno do fronty',cancel:'Objednávka zrušena'}
+    setConfirmation({order:order.code,message:messages[step]})
+    return true
+  }
+
   return <main className="shell opsMain bar-workspace">
    <div className="opsHead">
     <div><VenueKicker data={data}/><h1><MaskedTitle>Objednávky na baru</MaskedTitle></h1></div>
     <div className="row controls">
      <select aria-label="Vybrat bar" value={barId} onChange={event=>setBar(event.target.value)}><option value="">Všechny bary</option>{data.bars.map(bar=><option key={bar.id} value={bar.id}>{bar.name}</option>)}</select>
-     {bar&&<button type="button" className="button secondary compact" disabled={busy} onClick={()=>void action('bar',{id:bar.id,open:!bar.open})}>{bar.open?'Pozastavit objednávky':'Otevřít bar'}</button>}
      {data.serverTime!==undefined&&<button type="button" className="button primary compact" disabled={busy||!connected} onClick={()=>setVerify('scan')}><Camera size={16}/> Výdej přes QR</button>}
-     <button type="button" className="button secondary compact" aria-expanded={stock} onClick={()=>{if(!stock)setStockBar(bar?.id??'');setStock(!stock)}}>Dostupnost nápojů</button>
-     <button type="button" className="iconButton" aria-label="Zapnout zvuk" onClick={async()=>{audio.current??=new AudioContext();await audio.current.resume();chime(audio.current)}}><Volume2 size={16}/></button>
     </div>
    </div>
-   {stock&&<section className="panel formGrid bar-stock-panel">
-    <h3>Dostupnost nápojů</h3>
-    {data.serverTime!==undefined&&<label>Bar pro úpravu dostupnosti<select value={stockBar.id} onChange={event=>setStockBar(event.target.value)}>{data.bars.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}</select></label>}
-    <ul className="bar-stock-list">{data.menu.map(drink=>{
-     const perBar=data.serverTime!==undefined
-     if(perBar&&!stockBar.categories.includes(drink.category))return null
-     const locallyOut=perBar&&stockBar.unavailableDrinkIds?.includes(drink.id)
-     const available=drink.stock&&!locallyOut
-     const label=perBar&&!drink.stock?'Skryto v katalogu':available?'Skladem':'Vyprodáno'
-     return <li key={drink.id}><span>{drink.name}</span><button type="button" className="button secondary compact" disabled={busy||!connected||(perBar&&!drink.stock)} data-out={!available} aria-label={drink.name+' · '+label} onClick={()=>void action(perBar?'bar-stock':'stock',{id:drink.id,barId:perBar?stockBar.id:undefined,stock:!available})}>{label}</button></li>
-    })}</ul>
-   </section>}
+   <details className="bar-workspace-detail bar-more">
+    <summary><Ellipsis size={18} aria-hidden="true"/> Další <ChevronDown size={16} aria-hidden="true"/></summary>
+    <div className="bar-workspace-tools">
+     <div className="row bar-more-buttons">
+      {bar&&<button type="button" className="button secondary compact" disabled={busy} onClick={()=>void action('bar',{id:bar.id,open:!bar.open})}>{bar.open?'Pozastavit objednávky':'Otevřít bar'}</button>}
+      <button type="button" className="button secondary compact" onClick={async()=>{audio.current??=new AudioContext();await audio.current.resume();chime(audio.current)}}><Volume2 size={16}/> Zapnout zvuk</button>
+     </div>
+     <details className="bar-workspace-detail" onToggle={event=>{if(event.currentTarget.open)setStockBar(bar?.id??'')}}>
+      <summary>Dostupnost nápojů <ChevronDown size={16} aria-hidden="true"/></summary>
+      <div className="formGrid bar-stock-panel">
+      {data.serverTime!==undefined&&<label>Bar pro úpravu dostupnosti<select value={stockBar.id} onChange={event=>setStockBar(event.target.value)}>{data.bars.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}</select></label>}
+      <ul className="bar-stock-list">{data.menu.map(drink=>{
+       const perBar=data.serverTime!==undefined
+       if(perBar&&!stockBar.categories.includes(drink.category))return null
+       const locallyOut=perBar&&stockBar.unavailableDrinkIds?.includes(drink.id)
+       const available=drink.stock&&!locallyOut
+       const label=perBar&&!drink.stock?'Skryto v katalogu':available?'Skladem':'Vyprodáno'
+       return <li key={drink.id}><span>{drink.name}</span><button type="button" className="button secondary compact" disabled={busy||!connected||(perBar&&!drink.stock)} data-out={!available} aria-label={drink.name+' · '+label} onClick={()=>void action(perBar?'bar-stock':'stock',{id:drink.id,barId:perBar?stockBar.id:undefined,stock:!available})}>{label}</button></li>
+      })}</ul>
+      </div>
+     </details>
+
+     {!!data.barLoads?.length&&<details className="bar-workspace-detail"><summary>Vytížení barů <ChevronDown size={16} aria-hidden="true"/></summary><BarAvailability bars={bar?[bar]:data.bars} loads={data.barLoads} showHeading={false}/></details>}
+     {batches.length>0&&<details className="bar-workspace-detail"><summary><Zap size={16} aria-hidden="true"/> Společná příprava · {batches.length} <ChevronDown size={16} aria-hidden="true"/></summary><div className="batch">{batches.map(group=><div className="row spread" key={group.drink.id}><span>{group.quantity}× {group.drink.name} · {group.codes.map(code=>'#'+code).join(', ')}</span><button type="button" className="button secondary compact" disabled={busy} onClick={()=>void action('batch',{barId,drinkId:group.drink.id})}><Check size={15}/> Hotovo</button></div>)}</div></details>}
+     {data.serverTime!==undefined&&<details className="bar-workspace-detail"><summary>Jak pracovat ve dvou <ChevronDown size={16} aria-hidden="true"/></summary>
+      <ol className="bar-team-guide">
+       <li>{inPilot()?'Každý se na svém zařízení přihlásí svým schváleným e-mailem a otevře stejný bar.':'Každý na svém zařízení otevře pozvánku pro obsluhu do stejné směny a vybere si vlastní profil.'}</li>
+       <li>Kdo objednávku přijme, připravuje ji. Rozpracovaný lístek může uvolnit, aby ho převzal kolega.</li>
+       <li>Hotovou objednávku může vydat kterýkoliv z vás. Ověří kód zákazníka a výdej se zapíše do záložky Vydané.</li>
+      </ol>
+     </details>}
+    </div>
+   </details>
    {confirmation&&<div className="bar-action-confirmation" role="status" key={confirmation.order+confirmation.message}>
     <Check size={17} aria-hidden="true"/><span>#{confirmation.order} · {confirmation.message}</span>
     <button type="button" className="iconButton" aria-label="Zavřít potvrzení" onClick={()=>setConfirmation(undefined)}><X size={15}/></button>
    </div>}
-   <BarBoard compact={inPilot()||inOpenBeta()} orders={queue} delivered={delivered} bars={data.bars} recipes={connected&&data.preparation?.enabled?data.preparation.recipes:undefined} serverTime={data.serverTime} busy={busy||!connected} connected={connected} onAdvance={advance}
+   <BarBoard compact={inPilot()||inOpenBeta()} orders={queue} delivered={delivered} bars={data.bars} recipes={connected&&data.preparation?.enabled?data.preparation.recipes:undefined} serverTime={data.serverTime} busy={busy||!connected} connected={connected} onAdvance={advance} onIssue={data.serverTime===undefined?undefined:handleIssue}
     onClaim={data.serverTime===undefined?undefined:async order=>{if(await action('claim-order',{id:order.id}))setConfirmation({order:order.code,message:'Převzato'})}}
     onRelease={data.serverTime===undefined?undefined:async order=>{if(await action('release-order',{id:order.id}))setConfirmation({order:order.code,message:'Uvolněno pro kolegu'})}}/>
-   <div className="bar-workspace-tools">
-    {!!data.barLoads?.length&&<details className="bar-workspace-detail"><summary>Vytížení barů <ChevronDown size={16} aria-hidden="true"/></summary><BarAvailability bars={bar?[bar]:data.bars} loads={data.barLoads} showHeading={false}/></details>}
-    {batches.length>0&&<details className="bar-workspace-detail"><summary><Zap size={16} aria-hidden="true"/> Společná příprava · {batches.length} <ChevronDown size={16} aria-hidden="true"/></summary><div className="batch">{batches.map(group=><div className="row spread" key={group.drink.id}><span>{group.quantity}× {group.drink.name} · {group.codes.map(code=>'#'+code).join(', ')}</span><button type="button" className="button secondary compact" disabled={busy} onClick={()=>void action('batch',{barId,drinkId:group.drink.id})}><Check size={15}/> Hotovo</button></div>)}</div></details>}
-    {data.serverTime!==undefined&&<details className="bar-workspace-detail"><summary>Jak pracovat ve dvou <ChevronDown size={16} aria-hidden="true"/></summary>
-     <ol className="bar-team-guide">
-      <li>{inPilot()?'Každý se na svém zařízení přihlásí svým schváleným e-mailem a otevře stejný bar.':'Každý na svém zařízení otevře pozvánku pro obsluhu do stejné směny a vybere si vlastní profil.'}</li>
-      <li>Kdo objednávku přijme, připravuje ji. Rozpracovaný lístek může uvolnit, aby ho převzal kolega.</li>
-      <li>Hotovou objednávku může vydat kterýkoliv z vás. Ověří kód zákazníka a výdej se zapíše do záložky Vydané.</li>
-     </ol>
-    </details>}
-   </div>
    {verify&&<PickupDialog initial={verify==='scan'?undefined:verify} bars={data.bars} busy={busy||!connected} action={action} onClose={()=>setVerify(undefined)} onIssued={code=>{setVerify(undefined);setConfirmation({order:code,message:'Vydáno'})}}/>}
   </main>
 }
 function Pickup({data}:{data:Data}){
- const lanes=[{id:'ready',label:'Připraveno k výdeji',orders:data.orders.filter(order=>order.status==='ready')},{id:'prep',label:'V přípravě',orders:data.orders.filter(order=>['paid','accepted','preparing'].includes(order.status))}]
+ const issues=data.orders.filter(order=>order.issueOpen)
+ const lanes=[
+  {id:'ready',label:'Připraveno k výdeji',orders:data.orders.filter(order=>order.status==='ready')},
+  {id:'prep',label:'V přípravě',orders:data.orders.filter(order=>!order.issueOpen&&['paid','accepted','preparing'].includes(order.status))},
+  ...(issues.length?[{id:'issue',label:'Bar objednávku řeší',orders:issues}]:[])
+ ]
  return <main className="shell opsMain pickup-workspace">
   <div className="pilot-page-heading"><div><p>{data.venueName}</p><h1><MaskedTitle>Výdej objednávek</MaskedTitle></h1></div><span className="pilot-feature-icon"><Monitor size={22}/></span></div>
   {!lanes.some(lane=>lane.orders.length)?<div className="pilot-empty"><Monitor size={24}/><p>Zatím žádné objednávky k výdeji.</p></div>:<div className="pickupGrid">
@@ -449,6 +479,7 @@ function Dashboard({data,action,busy,admin,demo,bill,initialOrders,embedded}:{da
   const activeOrders=data.orders.filter(order=>!order.testRun&&isActive({...order,session:''})).sort((a,b)=>a.created-b.created)
   const now=data.serverTime??Date.now()
   const overdue=activeOrders.filter(order=>isPastOrderEstimate(order,now))
+  const issues=activeOrders.filter(order=>order.issue?.status==='open')
   const recentTimes=data.orders.flatMap(order=>{
    const start=orderPaidAt(order)
    return !order.testRun&&order.readyAt!==undefined&&order.readyAt>=Math.max(now-86400000,start)
@@ -458,7 +489,7 @@ function Dashboard({data,action,busy,admin,demo,bill,initialOrders,embedded}:{da
   const readiness=median===undefined?'—':`${Math.floor(median/60)} min ${median%60} s`
   const openOrders=(filter:PilotOrderFilter)=>{chooseTab('Objednávky');setOrderFilter(filter)}
   const reports=tab===(simple?'Statistiky':'Přehled')
-  const pilotMore=['Bary','QR kódy','Slevy','Akce','Statistiky','Transakce','Recenze','Nastavení',...(!pilot?['Testovací směna']:[])]
+  const pilotMore=['Bary','Slevy','Akce','Statistiky','Transakce','Recenze','Nastavení',...(!pilot?['Testovací směna']:[])]
   const tabs=admin?['Přehled','Podniky a tarify','Transakce','Audit',...(demo?[]:['Globální ceník','Podpora a nabídky','Affiliate','Všechny transakce'])]:['Přehled','Objednávky','Nápojový lístek','Tým','Slevy','QR kódy','Transakce','Bary','Nastavení','Akce',...(demo?inPilot()?['Recenze']:['Recenze','Testovací směna','Poptávky']:['Fakturace','Integrace'])]
   const barNames=Object.fromEntries(data.bars.map(bar=>[bar.id,bar.name]))
   const currentDate=dateInPrague(new Date())
@@ -541,6 +572,22 @@ function Dashboard({data,action,busy,admin,demo,bill,initialOrders,embedded}:{da
     const headers=['Kód','Datum','Stav','Celkem v Kč','Základ bez DPH a spropitného','DPH v Kč','Spropitné v Kč','Provize v Kč','Poplatek brány','Měna poplatku','Refundace v Kč']
     return [headers,...paid.map(o=>[o.code,localDate(o.created),o.status,o.total/100,(o.total-o.tax-o.tip)/100,o.tax/100,o.tip/100,o.fee/100,o.gatewayFee===undefined?'':o.gatewayFee/100,o.gatewayCurrency??'',(o.refund??0)/100])]
   }
+  const menuPath=betaVenuePaths(data.venueSlug??venueSlug).customer
+  const previewParams=new URLSearchParams({preview:'1'})
+  if(qr){
+    const point=new URL(qr).searchParams.get('point')
+    if(point)previewParams.set('point',point)
+  }
+  const qrForm=<form className="formGrid qrPrint" onSubmit={createMenuQr}>
+   <label>Označení místa <small>(nepovinné)</small><input name="point" maxLength={70} placeholder="Např. stůl 12"/></label>
+   <div className="row shift-qr-actions"><button className="button primary compact" disabled={busy}><QrCode size={16}/> Vygenerovat QR</button>
+    <a className="button secondary compact" href={menuPath+'?'+previewParams} target="_blank" rel="noopener noreferrer">Náhled pro hosta <ArrowRight size={15} aria-hidden="true"/></a>
+   </div>
+   {qr&&<><Qr value={qr} download/>
+    {demo&&!pilot&&<small>QR připojí hosty k této směně. Platí osm hodin od vytvoření.</small>}
+    {pilot&&<small>Na soukromém pilotu potřebuje host povolený přístup k webu.</small>}
+   </>}
+  </form>
   const periodSelector=<select aria-label="Období" value={custom?'custom':days} onChange={e=>{const value=e.target.value;if(value==='custom'){setFrom(dateInPrague(new Date(Date.now()-29*86400000)));setTo(currentDate);setCustom(true)}else{setCustom(false);setDays(Number(value))}}}>{[[1,'24 hodin'],[7,'7 dní'],[30,'30 dní'],[365,'Rok']].map(([n,label])=><option key={n} value={n}>{label}</option>)}{!admin&&<option value="custom">Vlastní období</option>}</select>
   const dateRange=custom&&<div className="row"><label>Od<input type="date" value={from} min={earliest} max={to} onChange={e=>setFrom(e.target.value)}/></label><label>Do<input type="date" value={to} min={from} max={currentDate} onChange={e=>setTo(e.target.value)}/></label></div>
   const showPeriod=simple&&['Objednávky','Statistiky','Transakce','Recenze'].includes(tab)
@@ -571,23 +618,30 @@ function Dashboard({data,action,busy,admin,demo,bill,initialOrders,embedded}:{da
   {tab==='Přehled'&&simple&&<>
    <div className="pilot-operational-metrics" aria-label="Přehled směny">
     <button type="button" onClick={()=>openOrders('active')}><span>Otevřené objednávky</span><strong>{activeOrders.length}</strong></button>
-    <button type="button" onClick={()=>openOrders('late')} data-late={overdue.length>0}><span>Po termínu</span><strong>{overdue.length}</strong></button>
+    <button type="button" onClick={()=>openOrders(issues.length?'issue':'late')} data-late={issues.length+overdue.length>0}><span>{issues.length?'K dořešení':'Po termínu'}</span><strong>{issues.length||overdue.length}</strong></button>
     <div title="Medián od přijetí do připravení za posledních 24 hodin"><span>Medián přípravy · 24 h</span><strong>{readiness}</strong></div>
    </div>
-   <BarAvailability bars={data.bars} loads={data.barLoads} menu={data.menu} compact/>
-   {data.menu.some(drink=>!drink.stock)&&<p className="bar-stock-summary">Skryto v celé provozovně · {data.menu.filter(drink=>!drink.stock).map(drink=>drink.name).join(', ')}</p>}
-   <section className="pilot-venue-readiness" aria-label="Nastavení provozu">
-    <article className="panel">
-     <VenueAccessOverview pilot={pilot} venue={data.venueSlug??defaultBetaVenue}/>
-     <button type="button" className="button secondary compact" onClick={()=>chooseTab(pilot?'Tým':'Testovací směna')}>{pilot?'Spravovat tým':'Pozvánky do směny'}</button>
-    </article>
-    {data.preparation&&<article className="panel">
-     <div><h3>Postupy přípravy</h3><p>{data.preparation.enabled?'Zapnuté pro obsluhu':'Vypnuté pro obsluhu'}</p></div>
-     <button type="button" className="button secondary compact" onClick={()=>chooseTab('Nastavení')}>Nastavit postupy</button>
-    </article>}
+   <section className="shift-readiness" aria-labelledby="shift-readiness-title">
+    <h2 id="shift-readiness-title">Příprava směny</h2>
+    <BarAvailability bars={data.bars} loads={data.barLoads} menu={data.menu} compact showHeading={false}/>
+    {data.menu.some(drink=>!drink.stock)&&<p className="bar-stock-summary">Skryto v celé provozovně · {data.menu.filter(drink=>!drink.stock).map(drink=>drink.name).join(', ')}</p>}
+    <div className="pilot-venue-readiness">
+     <article className="panel">
+      <VenueAccessOverview pilot={pilot} venue={data.venueSlug??defaultBetaVenue}/>
+      <button type="button" className="button secondary compact" onClick={()=>chooseTab(pilot?'Tým':'Testovací směna')}>{pilot?'Spravovat tým':'Pozvánky do směny'}</button>
+     </article>
+     {data.preparation&&<article className="panel">
+      <div><h3>Postupy přípravy</h3><p>{data.preparation.enabled?'Zapnuté pro obsluhu':'Vypnuté pro obsluhu'}</p></div>
+      <button type="button" className="button secondary compact" onClick={()=>chooseTab('Nastavení')}>Nastavit postupy</button>
+     </article>}
+    </div>
+    <details className="bar-workspace-detail shift-guest-qr">
+     <summary><QrCode size={17} aria-hidden="true"/> Zákaznický QR kód <ChevronDown size={16} aria-hidden="true"/></summary>
+     {qrForm}
+    </details>
    </section>
    <div className="pilot-overview-actions"><button type="button" className="button primary compact" onClick={addProduct}><Plus size={16}/> Přidat produkt</button></div>
-   {activeOrders.length>0&&<div className="pilot-order-stack pilot-active-orders">{activeOrders.slice(0,3).map(order=><PilotOrderRow key={order.id} order={order} bar={barNames[order.barId]} compact/>)}</div>}
+   {activeOrders.length>0&&<div className="pilot-order-stack pilot-active-orders">{[...issues,...activeOrders.filter(order=>order.issue?.status!=='open')].slice(0,3).map(order=><PilotOrderRow key={order.id} order={order} bar={barNames[order.barId]} compact/>)}</div>}
   </>}
   {tab==='Přehled'&&!admin&&!simple&&<BarAvailability bars={data.bars} loads={data.barLoads}/>}
   {tab==='Přehled'&&shiftPanel}
@@ -612,7 +666,7 @@ function Dashboard({data,action,busy,admin,demo,bill,initialOrders,embedded}:{da
   {tab==='Tým'&&pilot&&<PilotTeam/>}
   {tab==='Tým'&&!pilot&&<div className="dashboardGrid"><section className="panel formGrid"><h3>Zaměstnanci</h3>{data.staff.map((s,i)=><div key={i} className="row spread"><span>{s.name}</span><span>{s.role}</span></div>)}</section><form className="panel formGrid" onSubmit={e=>void submit(e,'staff',f=>({name:f.get('name'),role:f.get('role')}))}><h3>Přidat člena týmu</h3><label>{demo?'Jméno':'ID uživatele Supabase'}<input name="name" required/></label><label>Role<select name="role">{['Majitel','Manažer','Hlavní barman','Barman'].map(r=><option key={r}>{r}</option>)}</select></label><button className="button primary" disabled={busy}>Přidat</button></form></div>}
   {tab==='Slevy'&&<div className="dashboardGrid"><form className="panel formGrid" onSubmit={e=>void submit(e,'promo',f=>({code:String(f.get('code')).toUpperCase(),percent:Number(f.get('percent'))}))}><h3>Slevové kódy</h3>{data.promos.map(p=><div key={p.code} className="row spread"><span>{p.code}</span><span>{p.percent} %</span></div>)}<label>Kód<input name="code" required/></label><label>Sleva v %<input type="number" min="1" max="100" name="percent" required/></label><button className="button primary" disabled={busy}>Uložit kód</button></form><form className="panel formGrid" onSubmit={e=>demo&&!pilot?void submit(e,'settings',f=>({...data.settings,happy:Number(f.get('happy')),happyStart:f.get('start'),happyEnd:f.get('end')})):void submit(e,'venue-settings',f=>({...branding,happy:Number(f.get('happy')),start:f.get('start'),end:f.get('end')}))}><h3>Happy Hours</h3><label>Sleva v %<input type="number" min="0" max="100" name="happy" defaultValue={data.settings.happy}/></label><label>Začátek<input type="time" name="start" defaultValue={data.settings.happyStart}/></label><label>Konec<input type="time" name="end" defaultValue={data.settings.happyEnd}/></label><button className="button primary" disabled={busy}>Uložit čas</button></form></div>}
-  {tab==='QR kódy'&&<form className="panel formGrid qrPrint" onSubmit={createMenuQr}><h3>QR kód pro vstup, stůl nebo bar</h3><label>Identifikace místa<input name="point" maxLength={70} placeholder="Např. stůl 12"/></label><button className="button primary" disabled={busy}><QrCode size={16}/> Vygenerovat</button>{qr&&<><Qr value={qr} download/>{demo&&!inPilot()&&<small>Odkaz připojí hosty k této směně a platí osm hodin.</small>}</>}</form>}
+  {tab==='QR kódy'&&<section className="panel formGrid"><h3>QR kód pro vstup, stůl nebo bar</h3>{qrForm}</section>}
   {tab==='Podniky a tarify'&&<form className="panel formGrid" onSubmit={e=>void submit(e,'settings',f=>({...data.settings,plan:f.get('plan'),price:Number(f.get('price')),fee:Math.round(Number(f.get('fee'))*100),fixed:amountNumber(f.get('fixed')),trial:f.get('trial')?new Date(String(f.get('trial'))).toISOString():undefined,active:f.has('active')}))}><h3>{data.venueName??venueName}</h3><label>Tarif<select name="plan" defaultValue={data.settings.plan}>{['Starter','Pro','Enterprise'].map(p=><option key={p}>{p}</option>)}</select></label><label>Měsíční paušál v Kč<input type="number" name="price" required min={0} defaultValue={data.settings.price}/></label><label>Provize v %<input type="number" name="fee" required step=".01" min={0} max={100} defaultValue={data.settings.fee/100}/></label>{<><label>Fixní provize v Kč<input type="number" step=".01" min={0} name="fixed" defaultValue={(data.settings.fixed??0)/100}/></label>{!demo&&<label>Konec zkušebního období<input type="datetime-local" name="trial" defaultValue={data.settings.trial?.slice(0,16)}/></label>}</>}<label className="row"><input type="checkbox" name="active" defaultChecked={data.settings.active}/> Aktivní podnik</label><button className="button primary" disabled={busy}>Uložit podmínky</button></form>}
   {tab==='Fakturace'&&<section className="panel formGrid"><h3>Stripe Connect a Billing</h3><button className="button primary" onClick={()=>void bill('connect')}>Nastavit příjem plateb</button><button className="button secondary" onClick={()=>void bill('subscribe')}>Založit předplatné</button><button className="button secondary" onClick={()=>void bill('portal')}>Otevřít portál fakturace</button></section>}
   {tab==='Bary'&&<div className="dashboardGrid">{data.bars.map(b=><form key={b.id} className="panel formGrid" onSubmit={e=>void submit(e,'bar-settings',f=>({id:b.id,staff:Number(f.get('staff')),limit:Number(f.get('limit')),hourly:f.get('hourly')?Number(f.get('hourly')):null,opens:f.get('opens')||null,closes:f.get('closes')||null}))}><h3>{b.name}</h3>

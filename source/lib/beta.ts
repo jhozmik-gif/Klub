@@ -1,5 +1,5 @@
 import {z} from 'zod'
-import {amounts,barCanServe,nextStage,routeBar,isActive,isPreparingOrder,waitTime,stages,starterBarLimit,demoPaymentMethods,preparationGuideMaxLength,type Order} from './domain'
+import {amounts,barCanServe,nextStage,routeBar,isActive,isPreparingOrder,waitTime,stages,starterBarLimit,demoPaymentMethods,preparationGuideMaxLength,type Order,type OrderIssue} from './domain'
 import {address,rateLimit,sameOrigin} from './rate'
 import {initialDemoForVenue,randomToken,validBetaToken,betaCategories,type BetaRepository,type BetaRole,type DemoState,type DemoEvent} from './beta-types'
 import {betaPortalKeys,betaVenues,defaultBetaVenue,findBetaVenue,type BetaVenue} from './venues'
@@ -18,7 +18,7 @@ const amountInt=z.number().int().min(0).max(9999999)
 const capacity=z.object({staff:z.number().int().min(1).max(200),limit:z.number().int().min(1).max(300)})
 const venueSettings=z.object({name:z.string().trim().min(2).max(80).optional(),accent:z.string().regex(/^#[0-9a-f]{6}$/i),ico:z.string().regex(/^(\d{8})?$/),dic:z.string().max(20),vat:z.boolean(),happy:z.number().int().min(0).max(100),start:time,end:time})
 const guestActions=new Set(['checkout','pay','cancel','cart','lead','group-create','group-add'])
-const preparationActions=new Set(['transition','claim-order','release-order','batch'])
+const preparationActions=new Set(['transition','claim-order','release-order','batch','order-issue'])
 const staffActions=new Set([...preparationActions,'bar','stock','bar-stock','pickup-lookup'])
 type Membership={workspace:string;role:Exclude<BetaRole,'owner'>;expires:number}
 type Invite=Membership&{venue?:string}
@@ -94,7 +94,7 @@ async function customerActivity(repository:BetaRepository,user:ReturnType<typeof
    return ownOrders.map((order):MobileOrder=>({
     id:order.id,code:order.code,venue:venue.slug,venueName:state.branding?.name??venue.name,
     barName:state.bars.find(bar=>bar.id===order.barId)?.name??'',status:order.status,total:order.total-(order.refund??0),
-    created:order.created,noPayment:order.noPayment,items:order.items.map(line=>line.quantity+'× '+line.drink.name),current:workspace===identity.workspace,review:state.reviews?.[order.id],estimate:estimates.get(order.id)
+    created:order.created,noPayment:order.noPayment,items:order.items.map(line=>line.quantity+'× '+line.drink.name),current:workspace===identity.workspace,review:state.reviews?.[order.id],issue:orderIssue(state,order),estimate:estimates.get(order.id)
    }))
   }))
   return orders.flat()
@@ -126,9 +126,26 @@ function discountFor(state:DemoState,promo:string,now:Date){
  const inHappy=happyStart<=happyEnd?clock>=happyStart&&clock<happyEnd:clock>=happyStart||clock<happyEnd
  return Math.max(active?.percent??0,inHappy?happy:0)
 }
-const safeOrder=(order:Order,mine:boolean)=>{
+function missingDrinks(state:DemoState,order:Order){
+ if(!isPreparingOrder(order))return []
+ const bar=state.bars.find(bar=>bar.id===order.barId)
+ return order.items.filter(line=>!line.done&&(bar?.unavailableDrinkIds?.includes(line.drink.id)||state.menu.some(drink=>drink.id===line.drink.id&&!drink.stock))).map(line=>line.drink.name)
+}
+function orderIssue(state:DemoState,order:Order):OrderIssue|undefined{
+ if(order.issue)return order.issue
+ const drinks=missingDrinks(state,order)
+ if(drinks.length)return {status:'open',drinks}
+}
+function recordShortage(state:DemoState,drinkId:string,barId?:string){
+ for(const order of state.orders){
+  if(!isPreparingOrder(order)||(barId&&order.barId!==barId)||!order.items.some(line=>line.drink.id===drinkId&&!line.done))continue
+  const drinks=missingDrinks(state,order)
+  if(drinks.length)order.issue={status:'open',drinks:[...new Set([...(order.issue?.status==='open'?order.issue.drinks:[]),...drinks])],acknowledged:order.issue?.status==='open'&&order.issue.acknowledged}
+ }
+}
+const safeOrder=(state:DemoState,order:Order,mine:boolean)=>{
  const {session,groupId,groupKey,pickupToken,prepAssignment,servedBy,...record}=order
- return {...record,mine,...(order.testRun?{preparedBy:prepAssignment?.name,servedBy}:{})}
+ return {...record,mine,issue:orderIssue(state,order),...(order.testRun?{preparedBy:prepAssignment?.name,servedBy}:{})}
 }
 function preparationFor(state:DemoState,drinkIds:Iterable<string>){
  const enabled=state.preparation?.enabled===true
@@ -144,7 +161,10 @@ async function viewState(state:DemoState,who:Identity,view:string){
  if(view==='pickup')return {
   venueName:name,betaRole:who.role,
   bars:state.bars.map(({id,name})=>({id,name})),
-  orders:state.orders.filter(isActive).map(({id,code,status,barId})=>({id,code,status,barId}))
+  orders:state.orders.filter(isActive).map(order=>{
+   const {id,code,status,barId}=order
+   return {id,code,status,barId,issueOpen:orderIssue(state,order)?.status==='open'||undefined}
+  })
  }
  if(view==='bartender'&&who.role==='guest')throw new BetaError('Odkaz hosta umožňuje objednávání a sledování výdeje.',403)
  if(view!=='menu'&&view!=='bartender'&&who.role!=='owner')throw new BetaError('Správa patří hostiteli testovací směny.',403)
@@ -153,7 +173,7 @@ async function viewState(state:DemoState,who:Identity,view:string){
  if(view==='menu'){
   const recent=Date.now()-1800000
   const orders=await Promise.all(state.orders.filter(o=>o.session===who.actor||isActive(o)||(o.readyAt??0)>recent).map(async order=>{
-   if(order.session===who.actor)return {...safeOrder(order,true),estimate:estimates.get(order.id),pickup:isActive(order)?await legacyCode(who.workspace,order):undefined}
+   if(order.session===who.actor)return {...safeOrder(state,order,true),estimate:estimates.get(order.id),pickup:isActive(order)?await legacyCode(who.workspace,order):undefined}
    return {
     id:order.id,barId:order.barId,status:order.status,created:order.created,paidAt:order.paidAt,readyAt:order.readyAt,mine:false,
     items:order.items.map(({drink,quantity,done})=>({drink:{seconds:drink.seconds},quantity,done}))
@@ -171,7 +191,9 @@ async function viewState(state:DemoState,who:Identity,view:string){
     name:prepAssignment.name,mine:prepAssignment.actor===who.actor,
     canRelease:isPreparingOrder(order)&&(prepAssignment.actor===who.actor||who.role==='owner')
    }:undefined
-   return {id,code,barId,status,items,created,paidAt,updated,readyAt,note,vip,wait,noPayment,assignment,estimate:estimates.get(id),demoSeedCode:order.session==='seed'?await legacyCode(who.workspace,order):undefined}
+   const issue=orderIssue(state,order)
+   return {id,code,barId,status,items,created,paidAt,updated,readyAt,note,vip,wait,noPayment,assignment,issue,
+    issueCanResolve:issue?.status==='open'&&!missingDrinks(state,order).length,estimate:estimates.get(id),demoSeedCode:order.session==='seed'?await legacyCode(who.workspace,order):undefined}
   }))
   const delivered=state.orders.filter(order=>order.completedAt!==undefined||order.status==='completed').map((order):DeliveredTicket=>({
    id:order.id,code:order.code,barId:order.barId,completedAt:order.completedAt??order.updated,servedBy:order.servedBy,
@@ -182,7 +204,7 @@ async function viewState(state:DemoState,who:Identity,view:string){
  }
  const {groups,requests,pilotShift,preparation,...publicState}=state
  const shift=pilotShift&&{id:pilotShift.id,startedAt:pilotShift.startedAt,endsAt:pilotShift.endsAt,status:pilotShift.status,blocked:pilotShift.blocked}
- return {...publicState,pilotShift:shift,barLoads,serverTime,venueName:name,betaRole:who.role,preparation:preparationFor(state,state.menu.map(drink=>drink.id)),orders:state.orders.map(order=>({...safeOrder(order,order.session===who.actor),estimate:estimates.get(order.id)}))}
+ return {...publicState,pilotShift:shift,barLoads,serverTime,venueName:name,betaRole:who.role,preparation:preparationFor(state,state.menu.map(drink=>drink.id)),orders:state.orders.map(order=>({...safeOrder(state,order,order.session===who.actor),issueHandler:order.issue?.status==='open'?order.prepAssignment?.name:undefined,estimate:estimates.get(order.id)}))}
 }
 function stateForMenu(state:DemoState){
  const {menu,bars,promos,settings,branding}=state
@@ -482,6 +504,7 @@ function mutate(state:DemoState,who:Identity,action:string,body:unknown,staffNam
    order.status='paid'
    order.updated=now
    order.paidAt=now
+   order.issue=orderIssue(state,order)
    order.demoPaymentMethod=p.method
    order.gatewayCurrency='CZK'
    order.gatewayFee=order.total?Math.round(order.total*.015)+650:0
@@ -500,6 +523,7 @@ function mutate(state:DemoState,who:Identity,action:string,body:unknown,staffNam
    const p=z.object({id,expected:z.enum(stages).optional(),age:z.boolean().optional(),code:z.string().max(20).optional()}).parse(body)
    const order=orderFor(p.id),next=nextStage[order.status]
    if(order.completedAt!==undefined||order.status==='completed')throw new BetaError('Objednávka už byla vydána.',409)
+   if(orderIssue(state,order)?.status==='open')throw new BetaError('Nejdřív dořešte dostupnost objednávky.',409)
    if(isPreparingOrder(order)&&order.prepAssignment&&order.prepAssignment.actor!==who.actor)throw new BetaError(`Objednávku už převzal/a ${order.prepAssignment.name}.`,409)
    if(!next||(p.expected&&p.expected!==order.status))throw new BetaError('Stav objednávky se změnil. Obnovte přehled.',409)
    if(isPreparingOrder(order)){
@@ -520,6 +544,7 @@ function mutate(state:DemoState,who:Identity,action:string,body:unknown,staffNam
   case 'claim-order':{
    const order=orderFor(z.object({id}).parse(body).id)
    if(order.status!=='accepted'&&order.status!=='preparing')throw new BetaError('Převzít lze pouze rozpracovanou objednávku.',409)
+   if(orderIssue(state,order)?.status==='open')throw new BetaError('Objednávku převezměte v části K dořešení.',409)
    claim(order)
    return {ok:true}
   }
@@ -527,15 +552,51 @@ function mutate(state:DemoState,who:Identity,action:string,body:unknown,staffNam
    const order=orderFor(z.object({id}).parse(body).id)
    if(!isPreparingOrder(order)||!order.prepAssignment)throw new BetaError('Objednávka není přidělená k přípravě.',409)
    if(order.prepAssignment.actor!==who.actor&&who.role!=='owner')throw new BetaError('Objednávku může uvolnit její obsluha nebo hostitel směny.',403)
+   if(orderIssue(state,order)?.status==='open')throw new BetaError('Objednávku předejte v části K dořešení.',409)
    order.prepAssignment=null
    audit(`Objednávku #${order.code} uvolnil/a ${staffName}.`)
+   return {ok:true}
+  }
+  case 'order-issue':{
+   const p=z.object({id,step:z.enum(['claim','handoff','resolve','cancel']),reason:z.string().trim().min(3).max(200).optional()}).parse(body)
+   const order=orderFor(p.id),issue=orderIssue(state,order)
+   if(!isPreparingOrder(order)||!issue||issue.status!=='open')throw new BetaError('Objednávka už nečeká na dořešení.',409)
+   const mine=order.prepAssignment?.actor===who.actor
+   if(p.step==='claim'){
+    claim(order)
+    issue.acknowledged=true
+    audit(`Řešení objednávky #${order.code} převzal/a ${staffName}.`)
+   }else if(p.step==='handoff'){
+    if(!order.prepAssignment||(!mine&&who.role!=='owner'))throw new BetaError('Řešení může předat jeho obsluha nebo hostitel směny.',403)
+    order.prepAssignment=null
+    issue.acknowledged=false
+    audit(`Objednávka #${order.code} byla uvolněna pro kolegu.`)
+   }else{
+    if(!mine||!issue.acknowledged)throw new BetaError('Nejdřív převezměte řešení objednávky.',409)
+    if(p.step==='cancel'){
+     if(!order.noPayment)throw new BetaError('Simulovanou platbu vrací majitel v transakcích.',409)
+     if(!p.reason)throw new BetaError('Napište důvod zrušení pro hosta.')
+     issue.status='cancelled'
+     issue.reason=p.reason
+     order.status='cancelled'
+     event('cancel',order)
+    }else{
+     if(missingDrinks(state,order).length)throw new BetaError('Nápoj musí být znovu dostupný na tomto baru.',409)
+     issue.status='resolved'
+     issue.resolvedAt=now
+     if(order.status==='preparing')order.prepProgressAt=now
+    }
+    audit(`Objednávka #${order.code} · ${p.step==='cancel'?'zrušena':'dostupnost vyřešena'} · ${staffName}`)
+   }
+   order.issue=issue
+   order.updated=now
    return {ok:true}
   }
   case 'batch':{
    const p=z.object({drinkId:id,barId:id}).parse(body)
    let prepared=0
    for(const order of state.orders){
-    if(order.barId!==p.barId||!isPreparingOrder(order)||(order.prepAssignment&&order.prepAssignment.actor!==who.actor))continue
+    if(order.barId!==p.barId||!isPreparingOrder(order)||orderIssue(state,order)?.status==='open'||(order.prepAssignment&&order.prepAssignment.actor!==who.actor))continue
     const items=order.items.filter(line=>line.drink.id===p.drinkId&&!line.done)
     if(!items.length)continue
     claim(order)
@@ -568,16 +629,22 @@ function mutate(state:DemoState,who:Identity,action:string,body:unknown,staffNam
   case 'stock':{
    const p=z.object({id,stock:z.boolean()}).parse(body),drink=state.menu.find(d=>d.id===p.id)
    if(!drink)throw new BetaError('Nápoj nenalezen.',404)
-   drink.stock=p.stock;audit('Sklad: '+drink.name);return {ok:true}
+   const soldOut=drink.stock&&!p.stock
+   drink.stock=p.stock
+   if(soldOut)recordShortage(state,drink.id)
+   audit('Sklad: '+drink.name)
+   return {ok:true}
   }
   case 'bar-stock':{
    const p=z.object({barId:id,id,stock:z.boolean()}).parse(body)
    const bar=state.bars.find(bar=>bar.id===p.barId),drink=state.menu.find(drink=>drink.id===p.id)
    if(!bar||!drink)throw new BetaError('Bar nebo nápoj nenalezen.',404)
    const unavailable=new Set(bar.unavailableDrinkIds)
+   const soldOut=!p.stock&&!unavailable.has(drink.id)
    if(p.stock)unavailable.delete(drink.id)
    else unavailable.add(drink.id)
    bar.unavailableDrinkIds=[...unavailable]
+   if(soldOut)recordShortage(state,drink.id,bar.id)
    audit(`${bar.name} · ${drink.name} · ${p.stock?'skladem':'vyprodáno'}`)
    return {ok:true}
   }
@@ -631,7 +698,11 @@ function mutate(state:DemoState,who:Identity,action:string,body:unknown,staffNam
    const p=z.object({id,value:z.number().int().positive()}).parse(body),order=orderFor(p.id)
    if(!['completed','paid','ready','accepted','preparing'].includes(order.status)||p.value>order.total-(order.refund??0))throw new BetaError('Refundaci nelze provést.',409)
    order.refund=(order.refund??0)+p.value
-   if(order.refund===order.total)order.status='refunded'
+   if(order.refund===order.total){
+    const issue=orderIssue(state,order)
+    if(issue?.status==='open')order.issue={...issue,status:'cancelled'}
+    order.status='refunded'
+   }
    order.updated=now;event('refund',order);audit('Testovací refundace objednávky #'+order.code)
    return {ok:true}
   }

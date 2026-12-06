@@ -1,4 +1,4 @@
-import type {Stage} from './domain'
+import type {OrderIssue,Stage} from './domain'
 import type {BetaPortal,BetaVenue} from './venues'
 import type {OrderEta} from './bar-queue'
 
@@ -16,7 +16,7 @@ export const mobilePersonas:Record<BetaPortal,readonly Persona[]>={
 export const getPersona=(portal:BetaPortal,id:string)=>mobilePersonas[portal].find(persona=>persona.id===id)
 export type MobileProfile={method:BetaLoginMethod;persona:string}
 export type BetaReview={orderId:string;rating:number;note:string;created:number}
-export type MobileOrder={id:string;code:string;venue:BetaVenue['slug'];venueName:string;barName:string;status:Stage;total:number;created:number;items:string[];current:boolean;noPayment?:true;review?:BetaReview;estimate?:OrderEta}
+export type MobileOrder={id:string;code:string;venue:BetaVenue['slug'];venueName:string;barName:string;status:Stage;total:number;created:number;items:string[];current:boolean;noPayment?:true;review?:BetaReview;issue?:OrderIssue;estimate?:OrderEta}
 export type CustomerActivity={orders:MobileOrder[];completed:number;reviews:number;points:number}
 
 const levels=[{name:'Nováček',min:0},{name:'Štamgast',min:200},{name:'VIP host',min:500},{name:'Legenda',min:1000}]

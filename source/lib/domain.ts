@@ -11,8 +11,9 @@ export type Bar = {id:string;name:string;staff:number;open:boolean;categories:st
 export type Line = {drink:Drink;quantity:number;done:boolean;gross:number;vat?:number;unitCost?:number}
 export const demoPaymentMethods = ['card','apple_pay','google_pay'] as const
 export type DemoPaymentMethod = typeof demoPaymentMethods[number]
-export type Order = {id:string;code:string;barId:string;status:Stage;items:Line[];tip:number;total:number;fee:number;tax:number;created:number;updated:number;paidAt?:number;prepProgressAt?:number;readyAt?:number;completedAt?:number;servedBy?:string;prepAssignment?:{actor:string;name:string}|null;note:string;vip:string;wait:number;session:string;refund?:number;gatewayFee?:number;gatewayCurrency?:string;demoPaymentMethod?:DemoPaymentMethod;noPayment?:true;testRun?:string;pickupToken?:string;groupId?:string;groupKey?:string}
-export const orderStatusLabel=(order:Pick<Order,'status'|'noPayment'>)=>order.noPayment&&order.status==='paid'?'Ve frontě':statusLabel[order.status]
+export type OrderIssue = {status:'open'|'resolved'|'cancelled';drinks:string[];acknowledged?:boolean;reason?:string;resolvedAt?:number}
+export type Order = {issue?:OrderIssue;id:string;code:string;barId:string;status:Stage;items:Line[];tip:number;total:number;fee:number;tax:number;created:number;updated:number;paidAt?:number;prepProgressAt?:number;readyAt?:number;completedAt?:number;servedBy?:string;prepAssignment?:{actor:string;name:string}|null;note:string;vip:string;wait:number;session:string;refund?:number;gatewayFee?:number;gatewayCurrency?:string;demoPaymentMethod?:DemoPaymentMethod;noPayment?:true;testRun?:string;pickupToken?:string;groupId?:string;groupKey?:string}
+export const orderStatusLabel=(order:Pick<Order,'status'|'noPayment'|'issue'>)=>order.issue?.status==='open'?'K dořešení':order.noPayment&&order.status==='paid'?'Ve frontě':statusLabel[order.status]
 export function amounts(items:{drink:Drink;quantity:number}[], tip:number, discount=0, bps=200, fixed=0) {
   const lines=items.map(({drink,quantity})=>({drink,quantity,done:false,unitCost:drink.unitCost,gross:Math.round(drink.price*quantity*(100-discount)/100)}))
   const subtotal=lines.reduce((sum,line)=>sum+line.gross,0)

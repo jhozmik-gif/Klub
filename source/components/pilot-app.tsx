@@ -5,7 +5,7 @@ import {VenueMark} from './venue-identity'
 import {Operations} from './operations'
 import {CustomerOrders} from './mobile-orders'
 import {usePilotShiftDriver} from './pilot-shift'
-import {appPath,betaApi,betaRoute,betaVenuePaths,epicPilotVenue,findBetaVenue,type BetaVenue} from '../lib/venues'
+import {appPath,betaApi,betaRoute,betaVenuePaths,epicPilotVenue,findBetaVenue,inMenuPreview,type BetaVenue} from '../lib/venues'
 import type {BetaRole} from '../lib/beta-types'
 
 type PilotUser={role:BetaRole;name:string}
@@ -105,14 +105,15 @@ export function PilotApp({path}:{path:string}){
   catch(error){setMessage(error instanceof Error?error.message:'Odhlášení se nepodařilo.')}
   finally{setBusy(false)}
  }
- const testOffline=usePilotShiftDriver(status?.user?.role==='owner',epicPilotVenue)
+ const preview=inMenuPreview()
+ const testOffline=usePilotShiftDriver(!preview&&status?.user?.role==='owner',epicPilotVenue)
  const user=status?.user,route=betaRoute(path.slice('/pilot'.length))
  const home=user?.role==='owner'?'dashboard':user?.role==='staff'?'bartender':'menu'
  const selected=route&&'venue' in route?route.view:undefined
  const permitted=selected==='menu'||selected==='pickup'||selected==='bartender'&&user?.role!=='guest'||selected==='dashboard'&&user?.role==='owner'
  const view=path.endsWith('/zakaznici/objednavky')?'orders':selected&&permitted?selected:home
  return <div className={"mobile-app pilot-app"+(user?" pilot-signed-in":"")}>
-  <PilotHeader user={user} busy={busy} signout={()=>void signout()}/>
+  <PilotHeader user={preview?null:user} busy={busy} signout={()=>void signout()}/>
   {!user?<main className="mobile-content pilot-welcome"><div className="pilot-auth-intro"><span className="pilot-feature-icon"><Mail size={24}/></span><h1>Pilot EPIC Prague</h1><p>Přihlaste se e-mailem.</p></div>
    {status?.configured===false?<p className="notice" role="status">Pilot čeká na připojení ověřování.</p>:status?.configured?<section className="panel formGrid">
     <form className="formGrid" onSubmit={login}>
@@ -127,8 +128,8 @@ export function PilotApp({path}:{path:string}){
    </section>:!message&&<p role="status">Načítám přihlášení…</p>}
    {message&&<p className="notice" role="alert">{message}</p>}
   </main>:<>
-   <div className="pilot-frame">
-    <PilotNavigation role={user.role} view={view}/>
+   <div className={preview?"pilot-frame pilot-preview-frame":"pilot-frame"}>
+    {!preview&&<PilotNavigation role={user.role} view={view}/>}
     <div className="pilot-body">
      {message&&<p className="shell notice" role="alert">{message}</p>}
      {testOffline&&<p className="shell notice" role="status">Spojení se obnovuje. Test naváže podle naplánovaných časů.</p>}
@@ -141,18 +142,19 @@ export function PilotApp({path}:{path:string}){
 
 export function OpenBetaApp({venue,view,ordersTab=false}:{venue:BetaVenue;view:'dashboard'|'bartender'|'pickup'|'menu'|'orders';ordersTab?:boolean}){
  const [role,setRole]=useState<BetaRole>()
- const offline=usePilotShiftDriver(role==='owner',venue.slug)
+ const preview=view==='menu'&&inMenuPreview()
+ const offline=usePilotShiftDriver(!preview&&role==='owner',venue.slug)
  useEffect(()=>{
-  try{localStorage.setItem('nq-mobile-venue',venue.slug)}catch{}
+  if(!preview)try{localStorage.setItem('nq-mobile-venue',venue.slug)}catch{}
   if(view!=='orders')return
   let live=true
   fetch(betaApi('state',venue.slug,{view:'menu'}),{cache:'no-store'}).then(response=>response.ok?response.json():null).then(data=>{if(live&&data)setRole(data.betaRole)}).catch(()=>{})
   return ()=>{live=false}
- },[venue.slug,view])
+ },[preview,venue.slug,view])
  return <div className="mobile-app pilot-app pilot-signed-in">
   <PilotHeader demoVenue={venue}/>
-  <div className="pilot-frame">
-   <PilotNavigation role={role??'guest'} view={view} venue={venue.slug} label="Aplikace bety"/>
+  <div className={preview?"pilot-frame pilot-preview-frame":"pilot-frame"}>
+   {!preview&&<PilotNavigation role={role??'guest'} view={view} venue={venue.slug} label="Aplikace bety"/>}
    <div className="pilot-body">
     {offline&&<p className="shell notice" role="status">Spojení se obnovuje.</p>}
     {view==='orders'?<CustomerOrders/>:<Operations embedded view={view} betaVenue={venue.slug} initialOrders={ordersTab} onRole={setRole}/>}
