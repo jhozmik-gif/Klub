@@ -16,7 +16,7 @@ import {BetaShift} from './beta-shift'
 import {PilotShiftPanel,pilotShiftStarted} from './pilot-shift'
 import {PilotOrderRow,PilotOrders,type PilotOrderFilter} from './pilot-orders'
 import {PilotProducts} from './pilot-products'
-import {PilotAccessOverview,PilotTeam} from './pilot-team'
+import {PilotTeam,VenueAccessOverview} from './pilot-team'
 import type {PilotShiftSummary} from '@/lib/pilot-shift'
 import {DemoSwitcher} from './marketing'
 import {amounts,barCanServe,batching,czk,isActive,isBarOpen,routeBar,orderPaidAt,orderStatusLabel,preparationGuideMaxLength,waitTime,type DemoPaymentMethod,type Order} from '@/lib/domain'
@@ -578,7 +578,7 @@ function Dashboard({data,action,busy,admin,demo,bill,initialOrders,embedded}:{da
    {data.menu.some(drink=>!drink.stock)&&<p className="bar-stock-summary">Skryto v celé provozovně · {data.menu.filter(drink=>!drink.stock).map(drink=>drink.name).join(', ')}</p>}
    <section className="pilot-venue-readiness" aria-label="Nastavení provozu">
     <article className="panel">
-     {pilot?<PilotAccessOverview/>:<div><h3>Přístup k baru</h3><p>Obsluha se připojuje pozvánkou do směny.</p></div>}
+     <VenueAccessOverview pilot={pilot} venue={data.venueSlug??defaultBetaVenue}/>
      <button type="button" className="button secondary compact" onClick={()=>chooseTab(pilot?'Tým':'Testovací směna')}>{pilot?'Spravovat tým':'Pozvánky do směny'}</button>
     </article>
     {data.preparation&&<article className="panel">

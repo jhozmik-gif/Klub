@@ -312,6 +312,12 @@ test('a lost checkout response recovers the same order, stock routes new tickets
   const guestInvite=(await owner.send('invite',{role:'guest'})).id
   await guest.send('join',{id:guestInvite})
   await staff.send('join',{id:(await owner.send('invite',{role:'staff'})).id})
+  await staff.send('profile',{app:'bar',method:'google',persona:'nina'})
+  const {members}=await owner.send('shift-staff')
+  assert.deepEqual(members.map(member=>member.name),['Nina'])
+  assert.ok(members[0].expires>Date.now())
+  await staff.send('shift-staff',null,403)
+  await guest.send('shift-staff',null,403)
   const menu=await guest.send('state?view=menu')
   const drink=menu.menu.find(item=>!item.alcohol)
   const firstBar=menu.recommendedBar.id,alternate=menu.bars.find(bar=>bar.id!==firstBar)
@@ -353,6 +359,8 @@ test('a lost checkout response recovers the same order, stock routes new tickets
   const rejected=await reopened.send('checkout',payload,409)
   assert.equal(rejected.code,'checkout_scope_changed')
   assert.equal((await firstHost.send('state?view=dashboard')).orders.length,0)
+  await staff.send('leave',{})
+  assert.deepEqual((await owner.send('shift-staff')).members,[])
  }finally{DB.close()}
 })
 

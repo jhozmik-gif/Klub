@@ -60,7 +60,7 @@ Sestavení vytvoří Worker `dist/server/index.js`, který obsluhuje stránky, k
 - Před odesláním host uvidí rozmezí čekání. Při výpadku má **Čekám na potvrzení**. Aplikace uloží identifikátor pokusu i položky do prohlížeče, po návratu ve stejné relaci nejdřív ověří přijetí a používá stejný identifikátor při opakování. Přijatou objednávku znovu nevytvoří. Po překročení odhadu zůstane bar v panelu s informací **Bar má zpoždění**.
 - Obsluha otevře **Výdej přes QR** rovnou z fronty. Kamera nebo ruční kód najde připravenou objednávku ve stejné provozovně. Zobrazí bar a položky, u alkoholu vyžádá ověření věku. Výdej dokončí samostatné potvrzení.
 - V **Dostupnosti nápojů** vyberte bar a jedním klepnutím změňte sklad položky. Nová objednávka hledá bar, který zvládne všechny položky. Již přijaté lístky zůstávají na původním baru a upozorní na problém se zásobou.
-- **Přehled podniku** ukazuje stav příjmu a vyprodané položky po barech, přístup obsluhy a stav postupů přípravy. V soukromém pilotu ukazuje jména účtů s povoleným přístupem k baru. Ve veřejné betě vede k pozvánkám do oddělené testovací směny.
+- **Přehled podniku** ukazuje stav příjmu a vyprodané položky po barech, přístup obsluhy a stav postupů přípravy. V soukromém pilotu ukazuje jména účtů s povoleným přístupem k baru. Ve veřejné betě ukazuje obsluhu, která se připojila přes platnou pozvánku, a vede k pozvánkám do směny.
 
 ### Zkouška na telefonech v EPIC Prague
 

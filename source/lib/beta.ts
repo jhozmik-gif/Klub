@@ -51,6 +51,18 @@ function json(req:Request,who:ReturnType<typeof session>,data:unknown,status=200
 
 const scope=(actor:string,venue:string)=>venue===defaultBetaVenue?actor:actor+'-'+venue
 const venueStorage=(actor:string,venue:string)=>'demo-'+scope(actor,venue)
+const shiftStaffKey=(workspace:string,venue:string)=>'staff-access-'+scope(workspace,venue)
+async function shiftStaff(repository:BetaRepository,workspace:string,venue:string){
+ const saved=await repository.get<Record<string,number>>(shiftStaffKey(workspace,venue))??{}
+ const now=Date.now()
+ const members=await Promise.all(Object.entries(saved).filter(([,expires])=>expires>now).map(async([actor])=>{
+  const member=await repository.get<Membership>('member-'+scope(actor,venue))
+  if(member?.workspace!==workspace||member.role!=='staff'||member.expires<=now)return
+  const profile=await repository.get<MobileProfile>('profile-bar-'+actor)
+  return {name:profile&&getPersona('bar',profile.persona)?.name||'Obsluha z pozvánky',expires:member.expires}
+ }))
+ return members.filter(member=>member!==undefined).sort((a,b)=>a.name.localeCompare(b.name,'cs'))
+}
 async function checkoutScope(who:Identity,venue:string){
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['checkout',who.actor,who.workspace,venue])))
  return Array.from(new Uint8Array(digest,0,16),byte=>byte.toString(16).padStart(2,'0')).join('')
@@ -196,6 +208,10 @@ export function createBeta(repository:BetaRepository,pilot?:{identity:PilotIdent
    }
    const load=async()=>await repository.get<DemoState>(storage)??initialDemo()
    if(req.method==='GET'){
+    if(action==='shift-staff'){
+     if(pilot||who.role!=='owner')throw new BetaError('Přístup obsluhy vidí jen hostitel směny.',403)
+     return answer({members:await shiftStaff(repository,who.workspace,venue.slug)})
+    }
     if(action==='pilot-shift-status'){
      if((!pilot&&!openBeta)||who.role!=='owner')throw new BetaError('Test směny je dostupný jen hostiteli směny.',403)
      return answer({running:(await repository.get<DemoState>(storage))?.pilotShift?.status==='running'})
@@ -284,6 +300,14 @@ export function createBeta(repository:BetaRepository,pilot?:{identity:PilotIdent
       return undefined
      })
      await repository.put(memberKey,membership)
+     if(membership.role==='staff'){
+      await repository.change<Record<string,number>,undefined>(shiftStaffKey(membership.workspace,venue.slug),()=>({}),staff=>{
+       const now=Date.now()
+       for(const [actor,expires] of Object.entries(staff))if(expires<=now)delete staff[actor]
+       staff[user.actor]=membership.expires
+       return undefined
+      })
+     }
     }
     return answer({ok:true})
    }

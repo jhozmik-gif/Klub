@@ -1,5 +1,6 @@
 import {useEffect,useState,type FormEvent} from 'react'
 import {Check,Mail,Pencil,Trash2,UserPlus,Users} from 'lucide-react'
+import {betaApi} from '../lib/venues'
 
 type Member={email:string;name:string}
 type TeamAction={action:'add'|'rename';name:string;email:string}|{action:'remove';email:string}
@@ -17,14 +18,25 @@ function inviteLink(member:Member){
  return `mailto:${encodeURIComponent(member.email)}?${new URLSearchParams({subject:'Pozvánka pro obsluhu EPIC Prague',body:message}).toString().replace(/\+/g,'%20')}`
 }
 
-export function PilotAccessOverview(){
- const [members,setMembers]=useState<Member[]>(),[failed,setFailed]=useState(false)
+export function VenueAccessOverview({pilot,venue}:{pilot:boolean;venue:string}){
+ const [members,setMembers]=useState<{name:string}[]>(),[failed,setFailed]=useState(false)
  useEffect(()=>{
-  let live=true
-  void teamRequest().then(data=>{if(live)setMembers(data.members??[])},()=>{if(live)setFailed(true)})
-  return ()=>{live=false}
- },[])
- return <div><h3>Přístup k baru</h3><p>{failed?'Tým se nepodařilo načíst.':members?members.length?members.map(member=>member.name).join(', '):'Zatím jen majitel.':'Načítám přístupy…'}</p></div>
+  const controller=new AbortController()
+  async function load(){
+   if(document.hidden)return
+   try{
+    const response=await fetch(pilot?teamPath:betaApi('shift-staff',venue),{cache:'no-store',signal:controller.signal})
+    if(!response.ok)throw new Error()
+    const {members}=await response.json()
+    if(!controller.signal.aborted){setMembers(members);setFailed(false)}
+   }catch{if(!controller.signal.aborted)setFailed(true)}
+  }
+  void load()
+  const timer=setInterval(load,20000)
+  document.addEventListener('visibilitychange',load)
+  return ()=>{controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',load)}
+ },[pilot,venue])
+ return <div><h3>{pilot?'Přístup k baru':'Připojená obsluha'}</h3><p>{failed?'Tým se nepodařilo načíst.':members?members.length?members.map(member=>member.name).join(', '):'Zatím jen majitel.':'Načítám přístupy…'}</p></div>
 }
 
 export function PilotTeam(){
