@@ -12,7 +12,7 @@ const filters=[['all','Vše'],['club','Kluby'],['festival','Festivaly']] as cons
 
 function PortalHeader({portal}:{portal?:BetaPortal}){
  return <header className="nq-nav venue-nav"><div className="nq-wrap venue-nav-inner"><Brand/>
-  <nav aria-label="Aplikace NOQUEUE">{betaPortalKeys.map(key=>{
+  <nav aria-label="Aplikace nonqueue.com">{betaPortalKeys.map(key=>{
    const Icon=icons[key]
    return <a key={key} href={betaPortals[key].path} aria-current={portal===key?'page':undefined}><Icon size={16} aria-hidden="true"/>{betaPortals[key].label}</a>
   })}</nav>
@@ -57,14 +57,14 @@ export function VenuePortal({portal}:{portal:BetaPortal}){
   </div>
   <div className="venue-grid motion-venue-grid">{venues.map((venue,index)=><VenueCard key={venue.slug} venue={venue} portal={portal} index={index}/>)}</div>
   {!venues.length&&<p className="venue-empty" role="status">Žádný podnik neodpovídá vyhledávání.</p>}
-  <p className="venue-note">Menu, ceny a platby v NOQUEUE Beta jsou testovací.</p>
+  <p className="venue-note">Menu, ceny a platby v nonqueue.com Beta jsou testovací.</p>
  </main>
 }
 
 export function PortalEntry(){
  const summaries={customer:'Výběr klubu nebo festivalu, menu a objednávky.',company:'Přehled tržeb, objednávek a správa provozu.',bar:'Příjem objednávek, příprava a výdej.'}
  return <div className="venue-portal"><PortalHeader/><main className="nq-wrap venue-main">
-  <div className="venue-heading motion-portal-hero"><WaveBackdrop/><p className="nq-eyebrow"><span/>NOQUEUE Beta</p><h1><MaskedTitle>Vstup do bety.</MaskedTitle></h1></div>
+  <div className="venue-heading motion-portal-hero"><WaveBackdrop/><p className="nq-eyebrow"><span/>nonqueue.com Beta</p><h1><MaskedTitle>Vstup do bety.</MaskedTitle></h1></div>
   <div className="venue-grid venue-entry-grid">{betaPortalKeys.map(key=>{
    const Icon=icons[key]
    return <article className="venue-card" key={key}><a className="venue-card-body" href={betaPortals[key].path}><Icon size={28} aria-hidden="true"/><h2>{betaPortals[key].label}</h2><p>{summaries[key]}</p></a></article>

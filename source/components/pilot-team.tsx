@@ -14,7 +14,7 @@ async function teamRequest(action?:TeamAction){
 }
 function inviteLink(member:Member){
  const url=new URL('/pilot',location.origin).href
- const message=`Ahoj ${member.name}, máš přístup pro obsluhu EPIC Prague v NOQUEUE. Otevři ${url} a vyžádej si přihlašovací odkaz na ${member.email}. V pilotu najdeš frontu baru i výdej.`
+ const message=`Ahoj ${member.name}, máš přístup pro obsluhu EPIC Prague v nonqueue.com. Otevři ${url} a vyžádej si přihlašovací odkaz na ${member.email}. V pilotu najdeš frontu baru i výdej.`
  return `mailto:${encodeURIComponent(member.email)}?${new URLSearchParams({subject:'Pozvánka pro obsluhu EPIC Prague',body:message}).toString().replace(/\+/g,'%20')}`
 }
 

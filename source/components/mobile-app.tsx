@@ -123,7 +123,7 @@ export function MobileApp({portal,screen,venue,children}:{portal:BetaPortal;scre
     <section className="mobile-persona-card"><span className={'mobile-avatar '+persona.tone}>{persona.initials}</span><div><h2>{persona.name}</h2><p>{persona.role} · {betaLoginLabels[profile.method]}</p></div></section>
     {portal==='customer'&&<><LoyaltyCard/><a className="button primary profile-orders" href={base+'/objednavky'}><ReceiptText size={17}/> Moje objednávky</a></>}
     <details className="profile-apps"><summary>Další aplikace <ChevronDown size={17} aria-hidden="true"/></summary>
-     <nav className="mobile-profile-links" aria-label="Další aplikace NOQUEUE">{Object.entries(betaPortals).filter(([key])=>key!==portal).map(([key,app])=><a key={key} href={app.path}>{app.label}</a>)}<a href="/">Web NOQUEUE</a></nav>
+     <nav className="mobile-profile-links" aria-label="Další aplikace nonqueue.com">{Object.entries(betaPortals).filter(([key])=>key!==portal).map(([key,app])=><a key={key} href={app.path}>{app.label}</a>)}<a href="/">Web nonqueue.com</a></nav>
     </details>
     <button className="button secondary profile-signout" onClick={()=>void signout()} disabled={busy}>Odhlásit testovací profil</button>
    </>:!error&&<p aria-live="polite">Načítám profil…</p>}</main>

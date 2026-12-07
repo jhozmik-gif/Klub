@@ -26,7 +26,7 @@ const faqs=[
  ['Potřebují hosté stáhnout aplikaci?','Stačí fotoaparát v telefonu. QR kód otevře menu v prohlížeči a host může objednat bez registrace.'],
  ['Jak fungují platby v betě?','V betě můžete zkusit schválení, zamítnutí i refundaci. Žádné skutečné peníze se nestrhávají.'],
  ['Kolik stojí beta?','Vyzkoušení bety neúčtuje platbu ani nezakládá předplatné. Údaje v ceníku slouží k porovnání navrhovaných tarifů.'],
- ['Můžu NOQUEUE používat na festivalu?','Tarif Enterprise je určený i pro festivaly a velké akce s více výdejními místy.'],
+ ['Můžu nonqueue.com používat na festivalu?','Tarif Enterprise je určený i pro festivaly a velké akce s více výdejními místy.'],
 ]
 type Drawer='demo'|'kontakt'
 const easing=[.22,1,.36,1] as const
@@ -151,7 +151,7 @@ function Steps(){
     [GlassWater,'Vyzvedni drink','Jakmile je hotovo, host ukáže výdejní kód u baru.'],
    ].map(([Icon,label,description],i)=>{const StepIcon=Icon as typeof ScanLine;return <li key={String(label)}><span>{String(i+1).padStart(2,'0')}</span><StepIcon size={22}/><div><h3>{String(label)}</h3><p>{String(description)}</p></div></li>})}</ol>
   </Reveal>
-  <Reveal className="nq-process-photo"><img src="/noqueue-bar.webp" alt="Barman podává hotový drink v nočním klubu" width="1024" height="720" loading="lazy"/><div><p><strong>Klasicky</strong> Host čeká na objednání i placení.</p><p><strong>S NOQUEUE</strong> K baru přijde pro hotovou objednávku.</p></div></Reveal>
+  <Reveal className="nq-process-photo"><img src="/noqueue-bar.webp" alt="Barman podává hotový drink v nočním klubu" width="1024" height="720" loading="lazy"/><div><p><strong>Klasicky</strong> Host čeká na objednání i placení.</p><p><strong>S nonqueue.com</strong> K baru přijde pro hotovou objednávku.</p></div></Reveal>
  </div></section>
 }
 
@@ -213,7 +213,7 @@ function Inquiry({type,close,demo}:{type:Drawer;close:()=>void;demo:boolean}){
  return <dialog className="nq-drawer" ref={dialog} onCancel={()=>close()} onClick={event=>{if(event.target===event.currentTarget)close()}} aria-labelledby="nq-inquiry-title">
   <motion.section initial={reduced?false:{x:70,opacity:.2}} animate={{x:0,opacity:1}} transition={{duration:.36,ease:easing}} className="nq-drawer-content">
    <button className="nq-icon-button nq-close" aria-label="Zavřít" onClick={close}><X size={21}/></button>
-   <p className="nq-eyebrow"><span/> {demo?'Testovací formulář':'NOQUEUE'}</p>
+   <p className="nq-eyebrow"><span/> {demo?'Testovací formulář':'nonqueue.com'}</p>
    <h2 id="nq-inquiry-title">{type==='demo'?'Rezervovat demo':'Napište nám'}</h2>
    {demo&&<p>Použijte fiktivní jméno a e-mail s koncovkou .test, například host@example.test.</p>}
    <form onSubmit={submit}><label>Jméno<input name="name" required maxLength={100}/></label><label>Pracovní e-mail<input name="email" type="email" required maxLength={150}/></label><label>Podnik<input name="venue" required maxLength={100}/></label><label>Zpráva<textarea name="message" rows={4} maxLength={1000}/></label><button className="nq-button nq-filled" disabled={busy||sent}>{busy?'Ukládám…':'Odeslat'}</button><p role="status">{message}</p></form>
@@ -252,7 +252,7 @@ export function Marketing({demo,plans}:{demo:boolean;plans:WebsitePlan[]}){
   <main>
    <Hero demo={demo} book={()=>setDrawer('demo')}/><Workflow demo={demo}/><Steps/><Calculator plans={plans}/><Pricing plans={plans}/>
    <section className="nq-section nq-faq"><div className="nq-wrap nq-faq-grid"><Reveal className="nq-section-head"><p className="nq-eyebrow"><span/> FAQ</p><h2>Časté dotazy.</h2></Reveal><div>{faqs.map(([question,answer])=><details key={question}><summary>{question}<Plus size={20}/></summary><p>{answer}</p></details>)}</div></div></section>
-   <section className="nq-final"><div className="nq-wrap"><div><p className="nq-eyebrow"><span/> Demo NOQUEUE</p><h2>Vyzkoušejte<br/>celou směnu.</h2></div><div className="nq-actions">
+   <section className="nq-final"><div className="nq-wrap"><div><p className="nq-eyebrow"><span/> Demo nonqueue.com</p><h2>Vyzkoušejte<br/>celou směnu.</h2></div><div className="nq-actions">
     {demo&&<Link className="nq-button nq-filled" href={roles[1][1]}>Otevřít demo</Link>}<button className="nq-button nq-outline" onClick={()=>setDrawer('demo')}>Domluvit ukázku</button>
    </div></div></section>
   </main>

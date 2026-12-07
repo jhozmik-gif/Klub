@@ -11,7 +11,7 @@ export function BetaLegal({path}:{path:string}){
  if(!Object.hasOwn(titles,path))return null
  return <main className="shell legal" id="nq-main"><Brand/><h1>{titles[path]}</h1><article>
   {path==='/podminky'&&<>
-   <p>NOQUEUE Beta je ukázka objednávání nápojů, přípravy a výdeje. Používejte fiktivní objednávky, jména a poznámky. Cena v menu i v přehledu představuje ukázkový údaj. Testovací objednávka nezakládá nákup, předplatné ani nárok na vydání nápoje.</p>
+   <p>nonqueue.com Beta je ukázka objednávání nápojů, přípravy a výdeje. Používejte fiktivní objednávky, jména a poznámky. Cena v menu i v přehledu představuje ukázkový údaj. Testovací objednávka nezakládá nákup, předplatné ani nárok na vydání nápoje.</p>
    <h2>Provozovny v testu</h2><p>Názvy podniků poskytují kontext ukázky. Testovací menu, ceny, hodnocení a průběh směn nejsou jejich oficiální nabídkou. Alkoholické položky simulují kontrolu věku 18+ při výdeji.</p>
    <h2>Přístup do směny</h2><p>Veřejná beta otevírá samostatnou testovací relaci. Sdílenou směnu otevře účastník s pozvánkou od hostitele. Přihlášený pilot je neveřejný a roli ověřuje podle e-mailu.</p>
    <h2 id="fotografie-provozoven">Fotografie provozoven</h2>
@@ -22,7 +22,7 @@ export function BetaLegal({path}:{path:string}){
   </>}
   {path==='/soukromi'&&<>
    <p>Veřejná beta spojuje kroky jedné směny pomocí náhodné relace. Zapisuje stav testovacích objednávek, výdej a zadané ukázkové údaje. Nepoužívejte skutečné kontakty ani citlivé údaje v poznámkách či hodnocení.</p>
-   <h2>Neveřejný pilot</h2><p>Pro přihlášení posíláte zadaný e-mail službě Supabase Auth. NOQUEUE používá ověřený identifikátor, e-mail, zobrazované jméno a oprávnění k provozovně. U přípravy a výdeje se ukládá jméno obsluhy a čas pro dohledání práce ve směně.</p>
+   <h2>Neveřejný pilot</h2><p>Pro přihlášení posíláte zadaný e-mail službě Supabase Auth. nonqueue.com používá ověřený identifikátor, e-mail, zobrazované jméno a oprávnění k provozovně. U přípravy a výdeje se ukládá jméno obsluhy a čas pro dohledání práce ve směně.</p>
    <h2>Uložení a příjemci</h2><p>Web běží na ChatGPT Sites a jeho databázi. Přihlášení pilota zajišťuje Supabase. E-mailový odkaz platí v pilotu až 15 minut. Provozní historie zůstává u směny. Doba platnosti souborů v prohlížeči je uvedená v pravidlech úložiště.</p>
    <h2>Dotazy a práva</h2><p>Pokud máte dotaz k pozvánce nebo chcete požádat o přístup, opravu či výmaz údajů k testu, kontaktujte hostitele, který vás pozval. Informace o právech a možnosti podat stížnost zveřejňuje Úřad pro ochranu osobních údajů. <a href="https://uoou.gov.cz/">Úřad pro ochranu osobních údajů</a></p>
   </>}
